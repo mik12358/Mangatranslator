@@ -6,7 +6,7 @@ Il progetto è stato scritto in una chat di Claude senza compilatore Swift e sen
 
 - **Traduzione gratuita e in locale**, con Ollama sul Mac mini M4. Il modello non è incorporato nell'app: Ollama c'è già e gestisce i modelli, e incorporarlo avrebbe significato un'app da diversi GB e due copie del modello in memoria.
 - **Motore tutto nativo Swift**: Apple Vision per l'OCR, cancellazione e lettering fatti a mano. Michele ha scartato manga-image-translator (Python), che dà una qualità migliore ma richiede un ambiente Python di diversi GB. Si può riconsiderare come motore opzionale in futuro, ma solo se Michele lo chiede.
-- **Nuovo repository GitHub**, nome previsto `mspinolo/MangaTraduci`. Non è ancora stato creato.
+- **Nuovo repository GitHub**, nome previsto `mik12358/MangaTraduci`. Non è ancora stato creato.
 - **Modello predefinito `qwen3:8b`**, scelto per i 16 GB di RAM.
 
 ## Scelte di progetto (proposte da Claude, non discusse in dettaglio)
