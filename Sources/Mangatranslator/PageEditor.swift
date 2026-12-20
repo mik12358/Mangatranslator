@@ -6,6 +6,11 @@ import MangaCore
 struct LetteringStyle {
     var fontName: String
     var uppercase: Bool
+    /// Locale used for upper-casing (the target language).
+    var localeCode: String = "it"
+    /// False for languages written without spaces: words cannot be measured
+    /// one by one, so lines may break anywhere.
+    var wordsUseSpaces: Bool = true
 }
 
 /// Erases the English text of each block and letters the Italian text in its place.
@@ -261,7 +266,7 @@ final class PageEditor {
     }
 
     private func fits(_ string: String, size: CGFloat, in rect: CGRect) -> Bool {
-        for word in string.split(whereSeparator: { $0 == " " || $0 == "\n" }) {
+        for word in string.split(whereSeparator: { $0 == " " || $0 == "\n" }) where style.wordsUseSpaces {
             let line = CTLineCreateWithAttributedString(attributed(String(word), size: size, color: Self.black))
             if CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)) > rect.width { return false }
         }
@@ -270,7 +275,7 @@ final class PageEditor {
     }
 
     private func draw(_ text: String, in rect: CGRect, lineHeight: CGFloat, background: RGB, outline: Bool) {
-        let string = style.uppercase ? text.uppercased(with: Locale(identifier: "it_IT")) : text
+        let string = style.uppercase ? text.uppercased(with: Locale(identifier: style.localeCode)) : text
         guard !string.isEmpty, rect.width > 4, rect.height > 4 else { return }
 
         let dark = background.luminance > 0.5

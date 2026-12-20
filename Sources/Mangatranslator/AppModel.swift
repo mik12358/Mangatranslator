@@ -68,16 +68,24 @@ final class AppModel: ObservableObject {
 
     @Published var ollamaState: OllamaState = .unknown
     @Published var ollamaMessage: String?
+    /// Set when two different Ollama servers answer on the same port.
+    @Published var ollamaWarning: String?
+    /// "127.0.0.1:11434"
+    @Published var ollamaAddress = ""
     @Published var installedModels: [String] = []
     @Published var runningModels: [RunningModel] = []
     @Published var isPulling = false
 
     let log: ActivityLog
+    /// Source languages Apple Vision can read on this Mac.
+    let sourceLanguages: [Language]
     private var runTask: Task<Void, Never>?
+    private var warnedAbout: String?
 
     init(log: ActivityLog) {
         self.log = log
         UserDefaults.standard.register(defaults: SettingsKey.defaults)
+        sourceLanguages = Language.sources(recognitionLanguages: TextRecognizer.supportedLanguages())
     }
 
     var settings: PipelineSettings { PipelineSettings.current() }
@@ -149,6 +157,9 @@ final class AppModel: ObservableObject {
     }
 
     func refreshStatus() async {
+        let url = settings.ollamaURL
+        ollamaAddress = "\(url.host ?? "?"):\(url.port ?? 11434)"
+        await checkForDuplicateServers(url)
         guard let version = try? await client.version() else {
             ollamaState = .unavailable
             installedModels = []
@@ -158,6 +169,27 @@ final class AppModel: ObservableObject {
         ollamaState = .ready(version: version)
         installedModels = (try? await client.installedModels()) ?? installedModels
         runningModels = (try? await client.runningModels()) ?? []
+    }
+
+    /// Two servers can listen on the same port, one on 127.0.0.1 and one on
+    /// [::1]; then "localhost" reaches either. Warn when their versions differ.
+    private func checkForDuplicateServers(_ url: URL) async {
+        var answers: [(URL, String)] = []
+        for variant in OllamaClient.loopbackVariants(of: url) {
+            if let version = try? await OllamaClient(baseURL: variant).version() { answers.append((variant, version)) }
+        }
+        guard answers.count == 2, answers[0].1 != answers[1].1 else {
+            ollamaWarning = nil
+            return
+        }
+        let detail = answers.map { "\($0.0.host ?? "") answers \($0.1)" }.joined(separator: ", ")
+        let warning = "Two different Ollama servers are running on this Mac (\(detail)). Keep only one: "
+            + "run “sudo lsof -nP -iTCP:\(url.port ?? 11434) -sTCP:LISTEN” in Terminal to see them."
+        ollamaWarning = warning
+        if warnedAbout != warning {
+            warnedAbout = warning
+            log.add(.warning, warning)
+        }
     }
 
     func startOllama() async {
@@ -186,9 +218,14 @@ final class AppModel: ObservableObject {
         case .stopped, .notRunning:
             ollamaMessage = nil
             log.add(.info, "Ollama stopped.")
+        case let .managedByLaunchd(labels):
+            let commands = labels.map { "launchctl bootout gui/\(getuid())/\($0)" }.joined(separator: "; ")
+            ollamaMessage = "Ollama is run by the macOS service \(labels.joined(separator: ", ")), which restarts it. "
+                + "To stop it, run in Terminal: \(commands)"
+            log.add(.warning, ollamaMessage ?? "")
         case .stillRunning:
-            ollamaMessage = "Ollama is still running. It may be managed outside the app "
-                + "(for example by Homebrew services); stop it there."
+            ollamaMessage = "Ollama is still running. It was not started by the app or by Ollama.app "
+                + "(for example it runs in a Terminal window or under Homebrew services); stop it there."
             log.add(.warning, "Ollama could not be stopped from the app.")
         }
         await refreshStatus()
@@ -259,6 +296,10 @@ final class AppModel: ObservableObject {
         await startOllama()
         guard case .ready = ollamaState else {
             log.add(.error, "Ollama is not responding at \(settings.ollamaURL.absoluteString); nothing was translated.")
+            return
+        }
+        guard settings.source != settings.target else {
+            log.add(.error, "The source and target languages are the same (\(settings.source.name)); nothing was translated.")
             return
         }
         guard isInstalled(settings.model) else {

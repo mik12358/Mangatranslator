@@ -241,3 +241,96 @@ final class TranslationScopeTests: XCTestCase {
                        "Vol 01 [ITA p10-25 user-model-q4].cbz")
     }
 }
+
+final class LanguageTests: XCTestCase {
+    func testTable() {
+        XCTAssertEqual(Language.with(code: "IT"), .italian)
+        XCTAssertEqual(Language.with(code: "zh-Hans")?.isoCode, "zh")
+        XCTAssertNil(Language.with(code: "xx"))
+        XCTAssertEqual(Set(Language.all.map(\.code)).count, Language.all.count)
+        XCTAssertEqual(Set(Language.all.map(\.fileCode)).count, Language.all.count)
+        XCTAssertFalse(Language.targets.contains { $0.rightToLeft })
+        XCTAssertTrue(Language.targets.contains(.italian))
+        XCTAssertTrue(Language.with(code: "ja")?.experimentalSource ?? false)
+        XCTAssertFalse(Language.english.experimentalSource)
+    }
+
+    func testSourcesFollowWhatVisionReads() {
+        let supported = ["en-US", "fr-FR", "it-IT", "zh-Hans", "ja-JP", "vi-VN", "ar-SA"]
+        let codes = Language.sources(recognitionLanguages: supported).map(\.code)
+        XCTAssertEqual(codes, ["en", "it", "fr", "vi", "ja", "zh-Hans"])
+        XCTAssertEqual(Language.with(code: "vi")?.recognitionLanguages(supported: supported), ["vi-VN"])
+        XCTAssertEqual(Language.english.recognitionLanguages(supported: supported), ["en-US"])
+        XCTAssertEqual(Language.with(code: "zh-Hant")?.recognitionLanguages(supported: supported), [])
+    }
+
+    func testPromptNamesTheLanguages() {
+        let french = Language.with(code: "fr")!
+        let japanese = Language.with(code: "ja")!
+        let enFr = TranslationPrompt.system(from: .english, to: french)
+        XCTAssertTrue(enFr.contains("from English into French"))
+        XCTAssertTrue(enFr.contains("all caps"))
+        XCTAssertTrue(enFr.contains("French translation"))
+        XCTAssertFalse(TranslationPrompt.system(from: japanese, to: .italian).contains("all caps"))
+        XCTAssertEqual(TranslationPrompt.system, TranslationPrompt.system(from: .english, to: .italian))
+    }
+
+    func testNamesAndComicInfoUseTheTarget() {
+        let french = Language.with(code: "fr")!
+        XCTAssertEqual(ComicInfo.outputName(for: "Vol 01.pdf", target: french), "Vol 01 [FRA].cbz")
+        XCTAssertEqual(ComicInfo.outputName(for: "Vol 01.pdf"), "Vol 01 [ITA].cbz")
+        XCTAssertEqual(ComicInfo.partialName(for: "Vol 01.pdf", scope: .sample(percent: 5), model: "m", target: french),
+                       "Vol 01 [FRA sample 5% m].cbz")
+        XCTAssertTrue(ComicInfo.xml(title: "T", pageCount: 1, rightToLeft: false, language: french)
+            .contains("<LanguageISO>fr</LanguageISO>"))
+        XCTAssertFalse(ComicInfo.xml(title: "T", pageCount: 1, rightToLeft: false).contains("<Manga>"))
+    }
+}
+
+final class VerticalTextTests: XCTestCase {
+    func testColumnsSideBySideFormOneBlockReadRightToLeft() {
+        let lines = [
+            TextLine(text: "いい", rect: CGRect(x: 100, y: 100, width: 20, height: 80)),
+            TextLine(text: "こんにちは", rect: CGRect(x: 126, y: 96, width: 20, height: 100)),
+            TextLine(text: "遠い", rect: CGRect(x: 400, y: 100, width: 20, height: 80))
+        ]
+        let blocks = TextBlockGrouper.group(lines, joiner: "")
+        XCTAssertEqual(blocks.count, 2)
+        let pair = blocks.first { $0.lines.count == 2 }
+        XCTAssertEqual(pair?.text, "こんにちはいい")
+        XCTAssertEqual(pair?.vertical, true)
+        XCTAssertEqual(pair?.lineHeight, 20)
+    }
+
+    func testVerticalAndHorizontalDoNotMix() {
+        let lines = [
+            TextLine(text: "縦書き", rect: CGRect(x: 100, y: 100, width: 20, height: 80)),
+            TextLine(text: "HELLO", rect: CGRect(x: 60, y: 185, width: 100, height: 20))
+        ]
+        XCTAssertEqual(TextBlockGrouper.group(lines).count, 2)
+    }
+
+    func testJoinerWithoutSpaces() {
+        XCTAssertEqual(TextBlockGrouper.joinLines(["ABC-", "DEF"], joiner: ""), "ABC-DEF")
+    }
+}
+
+final class OllamaEndpointTests: XCTestCase {
+    func testLoopbackVariants() {
+        let urls = OllamaClient.loopbackVariants(of: URL(string: "http://localhost:11434")!)
+        XCTAssertEqual(urls.map(\.absoluteString), ["http://127.0.0.1:11434", "http://[::1]:11434"])
+        XCTAssertEqual(OllamaClient.loopbackVariants(of: URL(string: "http://127.0.0.1")!).count, 2)
+        XCTAssertEqual(OllamaClient.loopbackVariants(of: URL(string: "http://192.168.1.5:11434")!), [])
+    }
+
+    func testLaunchdServices() {
+        let output = """
+        PID\tStatus\tLabel
+        4067\t0\tcom.ollama.server
+        -\t0\tcom.example.ollama.stopped
+        7645\t0\tapplication.com.electron.ollama.30149197.30149225
+        123\t0\tcom.apple.Finder
+        """
+        XCTAssertEqual(OllamaClient.launchdServices(fromLaunchctlList: output), ["com.ollama.server"])
+    }
+}

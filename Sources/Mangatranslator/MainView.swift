@@ -12,6 +12,7 @@ struct MainView: View {
         HSplitView {
             VStack(alignment: .leading, spacing: 10) {
                 OllamaPanel()
+                LanguageBar()
                 OutputFolderRow()
                 JobList(isTargeted: isTargeted)
                     .frame(minHeight: 160)
@@ -83,7 +84,13 @@ struct OllamaPanel: View {
                     .help("Check Ollama again")
                 }
                 if let message = model.ollamaMessage {
-                    Text(message).font(.caption).foregroundStyle(.secondary)
+                    Text(message).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                }
+                if let warning = model.ollamaWarning {
+                    Label(warning, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .textSelection(.enabled)
                 }
                 HStack {
                     Picker("Model", selection: $modelName) {
@@ -147,12 +154,56 @@ struct OllamaPanel: View {
 
     private var statusText: String {
         switch model.ollamaState {
-        case let .ready(version): return "Running (version \(version))"
+        case let .ready(version): return "Running (version \(version)) at \(model.ollamaAddress)"
         case .checking: return "Checking…"
         case .starting: return "Starting…"
         case .stopping: return "Stopping…"
         case .unavailable: return "Not running"
         case .unknown: return "Unknown"
+        }
+    }
+}
+
+struct LanguageBar: View {
+    @EnvironmentObject private var model: AppModel
+    @AppStorage(SettingsKey.sourceLanguage) private var source = "en"
+    @AppStorage(SettingsKey.targetLanguage) private var target = "it"
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Picker("From", selection: $source) {
+                    ForEach(model.sourceLanguages) { language in
+                        Text(language.experimentalSource ? "\(language.name) (experimental)" : language.name)
+                            .tag(language.code)
+                    }
+                }
+                Button {
+                    let old = source
+                    if Language.targets.contains(where: { $0.code == old }),
+                       model.sourceLanguages.contains(where: { $0.code == target }) {
+                        source = target
+                        target = old
+                    }
+                } label: {
+                    Image(systemName: "arrow.left.arrow.right")
+                }
+                .buttonStyle(.borderless)
+                .help("Swap the languages")
+                Picker("To", selection: $target) {
+                    ForEach(Language.targets) { language in
+                        Text(language.name).tag(language.code)
+                    }
+                }
+            }
+            .disabled(model.isRunning)
+            if source == target {
+                Text("Choose two different languages.").font(.caption).foregroundStyle(.red)
+            } else if Language.with(code: source)?.experimentalSource == true {
+                Text("Experimental: original manga are often lettered vertically, and reading vertical text "
+                     + "is not reliable yet. Try a sample first.")
+                    .font(.caption).foregroundStyle(.orange)
+            }
         }
     }
 }

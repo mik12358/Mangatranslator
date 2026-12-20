@@ -18,6 +18,8 @@ final class OllamaController {
     enum StopResult: Equatable {
         case stopped
         case notRunning
+        /// Run by launchd services that restart it (labels given).
+        case managedByLaunchd([String])
         case stillRunning
     }
 
@@ -47,7 +49,9 @@ final class OllamaController {
         return .timedOut
     }
 
-    /// Unloads the models, then quits Ollama.app or ends `ollama serve`.
+    /// Unloads the models, then quits Ollama.app or ends the `ollama serve`
+    /// the app started. A server run by another program (for example a
+    /// launchd service that restarts it) is left alone and reported.
     func stop(_ client: OllamaClient) async -> StopResult {
         guard (try? await client.version()) != nil else { return .notRunning }
         for model in (try? await client.runningModels()) ?? [] {
@@ -63,13 +67,22 @@ final class OllamaController {
         serveProcess = nil
 
         if await waitUntilStopped(client, seconds: 5) { return .stopped }
-        // An `ollama serve` started elsewhere (for example in a terminal).
-        let kill = Process()
-        kill.executableURL = URL(fileURLWithPath: "/usr/bin/pkill")
-        kill.arguments = ["-x", "ollama"]
-        try? kill.run()
-        kill.waitUntilExit()
-        return await waitUntilStopped(client, seconds: 5) ? .stopped : .stillRunning
+        let services = OllamaClient.launchdServices(fromLaunchctlList: Self.run("/bin/launchctl", ["list"]))
+        return services.isEmpty ? .stillRunning : .managedByLaunchd(services)
+    }
+
+    /// Output of a short command, or "" if it cannot run.
+    static func run(_ path: String, _ arguments: [String]) -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = arguments
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return "" }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return String(decoding: data, as: UTF8.self)
     }
 
     private func waitUntilStopped(_ client: OllamaClient, seconds: Int) async -> Bool {

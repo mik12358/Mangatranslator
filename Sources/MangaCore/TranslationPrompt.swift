@@ -1,17 +1,28 @@
 import Foundation
 
 public enum TranslationPrompt {
-    public static let system = """
-    You are a professional manga translator from English into Italian.
-    Translate every line into natural, colloquial Italian, as in a published Italian edition.
-    The text comes from OCR and may contain reading errors: fix them from context.
-    The English is often all caps: write the Italian in normal sentence case.
-    Keep proper names and Japanese honorifics (-san, -kun, -chan, -sama, -senpai).
-    The lines are numbered in reading order; translate each one with its neighbours in mind.
-    Be concise: the translation must fit in the same speech balloon as the original.
-    Do not add notes or explanations.
-    Reply only with a JSON object that maps each number to its Italian translation, for example {"1": "...", "2": "..."}.
-    """
+    /// English → Italian, the default pair.
+    public static var system: String { system(from: .english, to: .italian) }
+
+    public static func system(from source: Language, to target: Language) -> String {
+        var lines = [
+            "You are a professional manga translator from \(source.name) into \(target.name).",
+            "Translate every line into natural, colloquial \(target.name), as in a published \(target.name) edition.",
+            "The text comes from OCR and may contain reading errors: fix them from context."
+        ]
+        if source.hasLetterCase && target.hasLetterCase {
+            lines.append("The \(source.name) text is often all caps: write the \(target.name) in normal sentence case.")
+        }
+        lines += [
+            "Keep proper names and Japanese honorifics (-san, -kun, -chan, -sama, -senpai).",
+            "The lines are numbered in reading order; translate each one with its neighbours in mind.",
+            "Be concise: the translation must fit in the same speech balloon as the original.",
+            "Do not add notes or explanations.",
+            "Reply only with a JSON object that maps each number to its \(target.name) translation, "
+                + "for example {\"1\": \"...\", \"2\": \"...\"}."
+        ]
+        return lines.joined(separator: "\n")
+    }
 
     public static func user(blocks: [String], previous: [(source: String, translation: String)] = []) -> String {
         var text = ""

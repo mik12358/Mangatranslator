@@ -21,14 +21,21 @@ public struct TextBlock: Equatable {
     public var lines: [TextLine]
     public var rect: CGRect
     public var text: String
-    /// Average height of the OCR lines, a proxy for the original lettering size.
+    /// Average height of the OCR lines (width of the columns for vertical
+    /// text), a proxy for the original lettering size.
     public var lineHeight: CGFloat
+    /// Lettered in vertical columns, as in Japanese or Chinese originals.
+    public var vertical: Bool = false
 }
 
 public enum TextBlockGrouper {
     /// Groups OCR lines into blocks: lines stacked close together, with
     /// similar height and overlapping horizontally, are one balloon.
-    public static func group(_ input: [TextLine], minConfidence: Double = 0.3) -> [TextBlock] {
+    ///
+    /// Tall, narrow lines are taken as vertical columns (experimental): they
+    /// are grouped side by side and read from right to left. `joiner` goes
+    /// between lines; use "" for languages written without spaces.
+    public static func group(_ input: [TextLine], minConfidence: Double = 0.3, joiner: String = " ") -> [TextBlock] {
         let lines = input.filter { line in
             line.confidence >= minConfidence
                 && line.rect.width > 0 && line.rect.height > 0
@@ -52,7 +59,15 @@ public enum TextBlockGrouper {
 
         for i in lines.indices {
             for j in lines.indices where j > i {
-                if belongTogether(lines[i].rect, lines[j].rect) { union(i, j) }
+                let a = lines[i].rect, b = lines[j].rect
+                switch (isVertical(a), isVertical(b)) {
+                case (false, false):
+                    if belongTogether(a, b) { union(i, j) }
+                case (true, true):
+                    if belongTogether(transposed(a), transposed(b)) { union(i, j) }
+                default:
+                    break
+                }
             }
         }
 
@@ -60,10 +75,15 @@ public enum TextBlockGrouper {
         for i in lines.indices { groups[find(i), default: []].append(lines[i]) }
 
         let blocks = groups.values.map { members -> TextBlock in
-            let sorted = members.sorted { $0.rect.minY < $1.rect.minY }
+            let vertical = isVertical(members[0].rect)
+            let sorted = vertical
+                ? members.sorted { $0.rect.maxX > $1.rect.maxX }
+                : members.sorted { $0.rect.minY < $1.rect.minY }
             let rect = sorted.dropFirst().reduce(sorted[0].rect) { $0.union($1.rect) }
-            let height = sorted.map(\.rect.height).reduce(0, +) / CGFloat(sorted.count)
-            return TextBlock(lines: sorted, rect: rect, text: joinLines(sorted.map(\.text)), lineHeight: height)
+            let sizes = sorted.map { vertical ? $0.rect.width : $0.rect.height }
+            let size = sizes.reduce(0, +) / CGFloat(sizes.count)
+            return TextBlock(lines: sorted, rect: rect, text: joinLines(sorted.map(\.text), joiner: joiner),
+                             lineHeight: size, vertical: vertical)
         }
         // Top to bottom; on the same band, right to left (manga reading order).
         return blocks.sorted { a, b in
@@ -71,6 +91,15 @@ public enum TextBlockGrouper {
             if abs(a.rect.minY - b.rect.minY) > band { return a.rect.minY < b.rect.minY }
             return a.rect.maxX > b.rect.maxX
         }
+    }
+
+    /// A column of vertical lettering: clearly taller than wide.
+    static func isVertical(_ rect: CGRect) -> Bool {
+        rect.height > rect.width * 2
+    }
+
+    static func transposed(_ rect: CGRect) -> CGRect {
+        CGRect(x: rect.minY, y: rect.minX, width: rect.height, height: rect.width)
     }
 
     static func belongTogether(_ a: CGRect, _ b: CGRect) -> Bool {
@@ -87,20 +116,20 @@ public enum TextBlockGrouper {
     }
 
     /// Joins OCR lines into one sentence, mending words split with a hyphen.
-    public static func joinLines(_ texts: [String]) -> String {
+    public static func joinLines(_ texts: [String], joiner: String = " ") -> String {
         var result = ""
         for raw in texts {
             let text = raw.trimmingCharacters(in: .whitespaces)
             guard !text.isEmpty else { continue }
             if result.isEmpty {
                 result = text
-            } else if result.hasSuffix("-"),
+            } else if joiner == " ", result.hasSuffix("-"),
                       let before = result.dropLast().last, before.isLetter,
                       let first = text.first, first.isLetter {
                 result.removeLast()
                 result += text
             } else {
-                result += " " + text
+                result += joiner + text
             }
         }
         return result

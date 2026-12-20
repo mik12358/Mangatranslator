@@ -17,11 +17,13 @@ enum SettingsKey {
     static let outputFolder = "outputFolder"
     static let samplesFolder = "samplesFolder"
     static let autoStartOllama = "autoStartOllama"
+    static let sourceLanguage = "sourceLanguage"
+    static let targetLanguage = "targetLanguage"
 
     static let defaultModel = "gemma4:12b-it-qat"
 
     static let defaults: [String: Any] = [
-        ollamaURL: "http://localhost:11434",
+        ollamaURL: "http://127.0.0.1:11434",
         model: defaultModel,
         fontName: "AvenirNextCondensed-DemiBold",
         uppercase: true,
@@ -32,7 +34,9 @@ enum SettingsKey {
         overwrite: false,
         outputFolder: "",
         samplesFolder: "",
-        autoStartOllama: true
+        autoStartOllama: true,
+        sourceLanguage: "en",
+        targetLanguage: "it"
     ]
 }
 
@@ -47,6 +51,13 @@ struct PipelineSettings {
     var overwrite: Bool
     var outputFolder: URL?
     var samplesFolder: URL
+    var source: Language
+    var target: Language
+
+    /// Vision codes for the source language, among those this Mac can read.
+    var recognitionLanguages: [String] {
+        source.recognitionLanguages(supported: TextRecognizer.supportedLanguages())
+    }
 
     static var defaultSamplesFolder: URL {
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
@@ -57,20 +68,26 @@ struct PipelineSettings {
     static func current(_ defaults: UserDefaults = .standard) -> PipelineSettings {
         let folder = defaults.string(forKey: SettingsKey.outputFolder) ?? ""
         let samples = defaults.string(forKey: SettingsKey.samplesFolder) ?? ""
+        let source = Language.with(code: defaults.string(forKey: SettingsKey.sourceLanguage) ?? "") ?? .english
+        let target = Language.with(code: defaults.string(forKey: SettingsKey.targetLanguage) ?? "") ?? .italian
         return PipelineSettings(
             ollamaURL: URL(string: defaults.string(forKey: SettingsKey.ollamaURL) ?? "")
-                ?? URL(string: "http://localhost:11434")!,
+                ?? URL(string: "http://127.0.0.1:11434")!,
             model: defaults.string(forKey: SettingsKey.model) ?? SettingsKey.defaultModel,
             style: LetteringStyle(fontName: defaults.string(forKey: SettingsKey.fontName)
                                     ?? "AvenirNextCondensed-DemiBold",
-                                  uppercase: defaults.bool(forKey: SettingsKey.uppercase)),
+                                  uppercase: defaults.bool(forKey: SettingsKey.uppercase) && target.hasLetterCase,
+                                  localeCode: target.code,
+                                  wordsUseSpaces: target.usesSpaces),
             longSide: CGFloat(max(1000, min(4000, defaults.integer(forKey: SettingsKey.longSide)))),
             jpegQuality: max(0.5, min(1, defaults.double(forKey: SettingsKey.jpegQuality))),
             useContext: defaults.bool(forKey: SettingsKey.useContext),
             rightToLeft: defaults.bool(forKey: SettingsKey.rightToLeft),
             overwrite: defaults.bool(forKey: SettingsKey.overwrite),
             outputFolder: folder.isEmpty ? nil : URL(fileURLWithPath: folder, isDirectory: true),
-            samplesFolder: samples.isEmpty ? defaultSamplesFolder : URL(fileURLWithPath: samples, isDirectory: true)
+            samplesFolder: samples.isEmpty ? defaultSamplesFolder : URL(fileURLWithPath: samples, isDirectory: true),
+            source: source,
+            target: target
         )
     }
 
@@ -79,10 +96,10 @@ struct PipelineSettings {
     func outputURL(for pdf: URL, scope: TranslationScope) -> URL {
         if scope.isPartial {
             return samplesFolder.appendingPathComponent(
-                ComicInfo.partialName(for: pdf.lastPathComponent, scope: scope, model: model))
+                ComicInfo.partialName(for: pdf.lastPathComponent, scope: scope, model: model, target: target))
         }
         let folder = outputFolder ?? pdf.deletingLastPathComponent()
-        return folder.appendingPathComponent(ComicInfo.outputName(for: pdf.lastPathComponent))
+        return folder.appendingPathComponent(ComicInfo.outputName(for: pdf.lastPathComponent, target: target))
     }
 }
 
@@ -135,11 +152,13 @@ final class PageProcessor: @unchecked Sendable {
 
     let settings: PipelineSettings
     let client: OllamaClient
+    private let recognitionLanguages: [String]
     private var thinkingModels: [String: Bool] = [:]
 
     init(settings: PipelineSettings, client: OllamaClient) {
         self.settings = settings
         self.client = client
+        self.recognitionLanguages = settings.recognitionLanguages
     }
 
     func render(_ page: PDFPage) -> CGImage? {
@@ -147,7 +166,8 @@ final class PageProcessor: @unchecked Sendable {
     }
 
     func readBlocks(_ image: CGImage) throws -> [TextBlock] {
-        TextBlockGrouper.group(try TextRecognizer.recognize(image))
+        let lines = try TextRecognizer.recognize(image, languages: recognitionLanguages)
+        return TextBlockGrouper.group(lines, joiner: settings.source.usesSpaces ? " " : "")
     }
 
     /// Translates one page; asks once more if some lines come back missing,
@@ -167,7 +187,8 @@ final class PageProcessor: @unchecked Sendable {
         while attempts < 2 {
             try Task.checkCancellation()
             attempts += 1
-            let answer = try await client.chat(model: model, system: TranslationPrompt.system,
+            let answer = try await client.chat(model: model,
+                                               system: TranslationPrompt.system(from: settings.source, to: settings.target),
                                                user: prompt, disableThinking: disableThinking)
             let parsed = TranslationPrompt.parse(answer, count: sources.count)
             if parsed.compactMap({ $0 }).count > best.compactMap({ $0 }).count { best = parsed }
@@ -211,7 +232,8 @@ final class TranslationPipeline: @unchecked Sendable {
 
         await events(.started(pages: indices.count))
         await events(.log(.info, "Started “\(title)”: \(indices.count) of \(document.pageCount) pages "
-                          + "(\(scope.label.lowercased())), model \(settings.model)"))
+                          + "(\(scope.label.lowercased())), \(settings.source.name) → \(settings.target.name), "
+                          + "model \(settings.model)"))
 
         try FileManager.default.createDirectory(at: output.deletingLastPathComponent(),
                                                 withIntermediateDirectories: true)
@@ -277,7 +299,8 @@ final class TranslationPipeline: @unchecked Sendable {
                 original: original, translated: result, balloons: balloons)))
         }
 
-        let info = ComicInfo.xml(title: title, pageCount: written, rightToLeft: settings.rightToLeft)
+        let info = ComicInfo.xml(title: title, pageCount: written, rightToLeft: settings.rightToLeft,
+                                 language: settings.target)
         try writer.add(name: "ComicInfo.xml", contents: Data(info.utf8))
         try writer.finish()
 

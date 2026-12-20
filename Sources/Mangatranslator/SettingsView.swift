@@ -3,7 +3,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
-    @AppStorage(SettingsKey.ollamaURL) private var ollamaURL = "http://localhost:11434"
+    @AppStorage(SettingsKey.ollamaURL) private var ollamaURL = "http://127.0.0.1:11434"
     @AppStorage(SettingsKey.autoStartOllama) private var autoStartOllama = true
     @AppStorage(SettingsKey.model) private var modelName = SettingsKey.defaultModel
     @AppStorage(SettingsKey.fontName) private var fontName = "AvenirNextCondensed-DemiBold"

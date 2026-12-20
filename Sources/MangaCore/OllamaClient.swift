@@ -143,6 +143,31 @@ public struct OllamaClient: Sendable {
         _ = try await send(path: "api/pull", body: ["model": model, "stream": false], timeout: 7200)
     }
 
+    /// For a local address, the same server asked over IPv4 and IPv6.
+    /// Two different servers can listen on 127.0.0.1 and [::1] at the same
+    /// port; "localhost" may reach either one.
+    public static func loopbackVariants(of url: URL) -> [URL] {
+        guard let host = url.host?.lowercased(), ["localhost", "127.0.0.1", "::1", "[::1]"].contains(host) else {
+            return []
+        }
+        let scheme = url.scheme ?? "http"
+        let port = url.port ?? 11434
+        return ["\(scheme)://127.0.0.1:\(port)", "\(scheme)://[::1]:\(port)"].compactMap(URL.init(string:))
+    }
+
+    /// Labels of running launchd services that look like an Ollama server,
+    /// from the output of `launchctl list` ("PID\tStatus\tLabel" lines).
+    /// GUI apps ("application." labels) are left out.
+    public static func launchdServices(fromLaunchctlList output: String) -> [String] {
+        output.split(separator: "\n").compactMap { line -> String? in
+            let fields = line.split(separator: "\t", omittingEmptySubsequences: false)
+            guard fields.count >= 3, Int(fields[0].trimmingCharacters(in: .whitespaces)) != nil else { return nil }
+            let label = fields[2].trimmingCharacters(in: .whitespaces)
+            guard label.lowercased().contains("ollama"), !label.hasPrefix("application.") else { return nil }
+            return label
+        }
+    }
+
     /// Compares model names the way Ollama does: "gemma3" means "gemma3:latest".
     public static func sameModel(_ a: String, _ b: String) -> Bool {
         func normalized(_ name: String) -> String {

@@ -2,13 +2,13 @@ import Foundation
 
 /// ComicInfo.xml read by Komga: title, language and reading direction.
 public enum ComicInfo {
-    public static func xml(title: String, pageCount: Int, rightToLeft: Bool) -> String {
+    public static func xml(title: String, pageCount: Int, rightToLeft: Bool, language: Language = .italian) -> String {
         var lines = [
             "<?xml version=\"1.0\" encoding=\"utf-8\"?>",
             "<ComicInfo xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\">",
             "  <Title>\(escape(title))</Title>",
             "  <PageCount>\(pageCount)</PageCount>",
-            "  <LanguageISO>it</LanguageISO>",
+            "  <LanguageISO>\(language.isoCode)</LanguageISO>",
             "  <Notes>Machine-translated with Mangatranslator</Notes>"
         ]
         if rightToLeft {
@@ -27,16 +27,17 @@ public enum ComicInfo {
 
     /// Partial translations (a page range or a sample) name the scope and
     /// the model: "Vol 01 [ITA sample 10% gemma4-12b-it-qat].cbz".
-    public static func partialName(for pdfName: String, scope: TranslationScope, model: String) -> String {
+    public static func partialName(for pdfName: String, scope: TranslationScope, model: String,
+                                   target: Language = .italian) -> String {
         let base = (pdfName as NSString).deletingPathExtension
         let safeModel = model.replacingOccurrences(of: ":", with: "-").replacingOccurrences(of: "/", with: "-")
         let tag = scope.fileTag.map { "\($0) " } ?? ""
-        return "\(base) [ITA \(tag)\(safeModel)].cbz"
+        return "\(base) [\(target.fileCode) \(tag)\(safeModel)].cbz"
     }
 
     /// "Volume 01.pdf" → "Volume 01 [ITA].cbz"
-    public static func outputName(for pdfName: String) -> String {
+    public static func outputName(for pdfName: String, target: Language = .italian) -> String {
         let base = (pdfName as NSString).deletingPathExtension
-        return "\(base) [ITA].cbz"
+        return "\(base) [\(target.fileCode)].cbz"
     }
 }

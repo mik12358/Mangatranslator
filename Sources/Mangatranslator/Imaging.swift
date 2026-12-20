@@ -45,11 +45,18 @@ enum PDFRasterizer {
 }
 
 enum TextRecognizer {
-    /// English OCR with Apple Vision; rects in pixels, origin top-left.
-    static func recognize(_ image: CGImage) throws -> [TextLine] {
+    /// The languages Apple Vision can read on this Mac.
+    static func supportedLanguages() -> [String] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
-        request.recognitionLanguages = ["en-US"]
+        return (try? request.supportedRecognitionLanguages()) ?? ["en-US"]
+    }
+
+    /// OCR with Apple Vision; rects in pixels, origin top-left.
+    static func recognize(_ image: CGImage, languages: [String]) throws -> [TextLine] {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        if !languages.isEmpty { request.recognitionLanguages = languages }
         request.usesLanguageCorrection = true
         request.minimumTextHeight = 0.006
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
