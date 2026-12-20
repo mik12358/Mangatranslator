@@ -21,7 +21,7 @@ Nessun dato esce dal Mac.
 ## Compilare
 
 ```bash
-git clone https://github.com/mik12358/MangaTraduci.git
+git clone https://github.com/mik12358/Mangatranslator.git
 cd MangaTraduci
 ./scripts/build-app.sh
 open build
