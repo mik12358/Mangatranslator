@@ -1,6 +1,6 @@
 # Passaggio a Claude Code (20 dicembre 2026)
 
-Il progetto è stato scritto in una chat di Claude senza compilatore Swift e senza accesso a GitHub. **Il codice non è mai stato compilato né eseguito.** Il primo obiettivo è quindi portare la CI al verde e provare l'app su un volume vero.
+Il progetto è stato scritto in una chat di Claude senza compilatore Swift. Dal 20 dicembre 2026 la CI è verde: l'app compila su macOS 15 e i test del nucleo passano su Linux e su macOS. **L'app non è ancora mai stata eseguita su un volume vero**: il prossimo obiettivo è provarla. La CI trasforma gli errori di compilazione in annotazioni (`scripts/ci-run.sh`), così si leggono anche senza accedere ai log.
 
 ## Decisioni già prese da Michele
 
@@ -30,9 +30,7 @@ Il progetto è stato scritto in una chat di Claude senza compilatore Swift e sen
 
 ## Punti da verificare per primi
 
-1. **Compilazione.** Errori probabili nelle API SwiftUI e CoreText, e avvisi di concorrenza Swift 6. Il pacchetto usa `swift-tools-version:5.9`, quindi linguaggio Swift 5.
-2. **`@main` in `Views.swift`.** Il target eseguibile non ha un `main.swift`: verificare che SwiftPM lo accetti.
-3. **CI Linux.** Verificare che `URLSession.data(for:)` async e `CGRect.union` esistano in swift-corelibs-foundation 6.0. Se non ci sono, isolare il client o adattare il codice.
+1. ~~Compilazione, `@main`, CI Linux~~: risolti, CI verde.
 4. **`PDFRasterizer`.** Si suppone che `PDFPage.draw(with:to:)` applichi da solo la rotazione e l'origine del box. Va provato con un PDF che ha pagine ruotate.
 5. **`PageEditor`.** Si suppone che la riga 0 della memoria del bitmap sia la riga in alto dell'immagine. Se le cancellazioni finiscono nel posto sbagliato, ribaltato in verticale, il problema è qui.
 6. **Trascinamento.** Verificare che `dropDestination(for: URL.self)` funzioni dal Finder con file e cartelle.
@@ -41,7 +39,7 @@ Il progetto è stato scritto in una chat di Claude senza compilatore Swift e sen
 
 ## Prossimi passi proposti
 
-1. Creare il repo, fare il push e portare la CI al verde.
+1. ~~Creare il repo e portare la CI al verde~~: fatto.
 2. Provare su un volume e correggere i problemi visibili.
 3. Pubblicare la release 0.0.1 su GitHub, con lo zip della `.app` dalla CI.
 4. Idee da discutere con Michele, senza farle prima che le approvi:
