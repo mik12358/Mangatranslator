@@ -83,19 +83,18 @@ Agreed on 20 December 2026 and implemented the same evening, in pre-release 0.0.
      - the panel shows the address in use;
      - **Stop Ollama** no longer runs `pkill`. A server run by a launchd service is reported, with the `launchctl bootout` command to stop it.
 
-## M6 — First real test and release 0.0.1 🔄
+## M6 — First real test and release 0.0.1 ✅
 
-1. Michele tries the app on his books. Claude fixes what is visible in the results. To tune:
-   - grouping and erasing thresholds;
-   - text size;
-   - prompt.
-2. Check the points listed under "Still to verify" in `HANDOFF.md`: rotated pages, bitmap row order, drag and drop from the Finder.
-3. ✅ Pre-release **0.0.1-beta.1** published by the release workflow.
-4. After Michele's test and the fixes, publish release **0.0.1**.
+1. ✅ **First test.** Michele tried 0.0.1-beta.2 on a real book on 20 December 2026: "everything seems to work well".
+2. ✅ **Two findings from the test**, fixed in 0.0.1:
+   - **Sounds were "translated" into nonsense,** for example "AUHH…" became "ACNN…". The OCR had read the balloon correctly; the model was at fault.
+   - **The pages of a sample could not be browsed** in the preview.
+3. ✅ **Release 0.0.1** published by the release workflow.
+4. Still to check on rotated pages and with drag and drop from the Finder (see "Still to verify" in `HANDOFF.md`).
 
-## Next stint ⬜
+## Stint after the first test ✅
 
-Requested by Michele on 20 December 2026, to do in the next work session.
+Requested by Michele on 20 December 2026 and done the same evening, in release 0.0.1.
 
 1. **Model download progress.** When a model is downloaded from the app (the **Download** button), show how far it has got, instead of the current spinner:
    - a progress bar with the percentage;
@@ -103,7 +102,21 @@ Requested by Michele on 20 December 2026, to do in the next work session.
    - the current step reported by Ollama ("pulling manifest", "downloading", "verifying sha256 digest"…);
    - a **Cancel** button.
 
-   **How:** `/api/pull` with `"stream": true`, which sends one JSON line per update with `status`, `total` and `completed`. Large models are downloaded in several layers, so the bar should add up all layers. The stream parsing goes in `MangaCore` (`OllamaClient`), with tests; the app shows the progress in the Ollama panel and logs start, end and errors.
+   **Done:** `/api/pull` with `"stream": true`, which sends one JSON line per update with `status`, `total` and `completed`. Large models are downloaded in several layers, so the bar should add up all layers. The stream parsing goes in `MangaCore` (`OllamaClient`), with tests; the app shows the progress in the Ollama panel and logs start, end and errors.
+
+2. **Sounds left as they are.** Balloons that hold only a sound (grunts, sighs, laughs, such as "AUHH…", "HMM", "HA HA") are no longer sent to the model, and keep their original lettering.
+   - `Interjection` in `MangaCore` recognises them, for English sources only, with tests.
+   - The prompt also tells the model, in every language, not to invent words for sounds.
+   - A setting turns it off.
+   - The log lists the sounds left as they are, and the preview outlines them in purple.
+3. **Browsing the translated pages.** The preview keeps the translated pages of each book: the JPEG saved in the CBZ and a thumbnail. The original is rendered again from the PDF when shown.
+   - Browse with ◀ ▶, the arrow keys or the page strip.
+   - **Follow progress** jumps to each new page while translating.
+   - **Review** on a book's row opens its pages.
+   - At most 400 pages are kept; older books are dropped first.
+4. **RAM, CPU and GPU gauges** in the preview, like speedometers, with used and free memory.
+   - The arithmetic is in `SystemStats` (`MangaCore`), with tests.
+   - The readings come from Mach (`host_statistics64`, `host_processor_info`) and from IOKit (`IOAccelerator` "Device Utilization %").
 
 ## Later ideas (not scheduled; each needs Michele's approval)
 
@@ -111,4 +124,5 @@ Requested by Michele on 20 December 2026, to do in the next work session.
 - A glossary of names and terms per series.
 - Resuming an interrupted book without starting over.
 - Skipping pages with no text without calling the model (partly covered in M2 by logging them).
+- **Retranslate page**: redo one page from the preview with another model or after a prompt change.
 - PDF output as well as CBZ.

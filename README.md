@@ -16,7 +16,7 @@ No data leaves the Mac.
 
 - macOS 27 or later on Apple silicon.
 - [Ollama](https://ollama.com). If it is not running, the app starts it.
-- An Ollama model. The default is `gemma4:12b-it-qat` (about 7 GB), which suits a Mac with 16 GB of memory. If you also use Ollama for something else, avoid having two large models loaded at the same time: the app shows the models in memory and can unload them. It can also download the model with its **Download** button.
+- An Ollama model. The default is `gemma4:12b-it-qat` (about 7 GB), which suits a Mac with 16 GB of memory. If you also use Ollama for something else, avoid having two large models loaded at the same time: the app shows the models in memory and can unload them. It can also download the model with its **Download** button, which shows a progress bar and can be cancelled.
 
 ## Installing a release
 
@@ -49,7 +49,9 @@ Every push is built on GitHub: CI compiles the app with Xcode 27.3 and runs the 
 6. **Translate.** Click **Translate Selected** or **Translate All**.
    - **Progress:** the panel shows the book, the page, the current stage and the time left.
    - **Activity:** the panel lists what happened, including pages without text, retried replies and balloons left in English.
-   - **Preview:** shows the last page, original and translated. Point at a balloon to see the English that was read and its translation.
+   - **Preview:** shows the translated pages next to the originals. Browse them with ◀ ▶, the arrow keys or the page strip, during the translation and afterwards; **Review** on a book's row opens its pages.
+   - **Balloons:** point at a balloon to see the text that was read and its translation. Sounds (grunts, sighs, laughs such as "AUHH…") are left as they are and outlined in purple; this can be turned off in Settings.
+   - **Gauges:** RAM, CPU and GPU gauges show how hard the Mac is working.
 7. **Komga.** Scan the library.
 
 Partial translations (page ranges and samples) go to the samples folder (default `~/Documents/Mangatranslator Samples`) and are named after the model, for example `Vol 01 [ITA sample 10% gemma4-12b-it-qat].cbz`. They never go to the library.

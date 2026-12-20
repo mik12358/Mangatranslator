@@ -24,6 +24,8 @@ Each page goes through these steps:
   - `TranslationScope`: all pages, a range or a sample;
   - `Progress`: `PipelineStage` and `ProgressEstimator`;
   - `ActivityLog`: `LogEntry` and `LogFiles`;
+  - `Interjection`: recognises balloons that are only a sound (English sources);
+  - `PullProgress` and `SystemStats`: model download progress and the gauge arithmetic;
   - `Language`: the table of languages (codes, names, file codes, Vision codes, letter case, spaces, writing direction, experimental sources), used by the prompt, the output names and ComicInfo.
 - `Sources/Mangatranslator`: the macOS-only app. `Package.swift` declares this target only under `#if os(macOS)`. It contains:
   - `Imaging`: PDF, OCR, JPEG;
@@ -32,6 +34,7 @@ Each page goes through these steps:
   - `OllamaController`: start and stop Ollama, plus `ActivityLog`, the on-screen log and log files;
   - `AppModel`;
   - `CompareModel`;
+  - `SystemMonitor`: RAM, CPU and GPU readings via Mach and IOKit, plus `ModelPuller` for streamed downloads;
   - the views: `App`, `MainView`, `PreviewViews`, `LogsView`, `CompareView`, `SettingsView`.
 - `Tests/MangaCoreTests`: XCTest tests for the core.
 - `assets/`: the app icon. `scripts/make-icon.py` draws `AppIcon.svg` and the PNGs of `AppIcon.iconset`; it needs cairosvg or rsvg-convert. The PNGs are committed, and `build-app.sh` turns them into `.icns` with `iconutil`. After changing the icon, run the script and commit the PNGs.
