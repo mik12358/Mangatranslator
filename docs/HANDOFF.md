@@ -1,6 +1,6 @@
 # Project state (20 December 2026)
 
-The project was written in a Claude chat that had no Swift compiler. CI is green: the app builds and the core tests pass on Linux and on macOS. **The app has never been run on a real book yet.** Trying it is the next goal.
+The project was written in a Claude chat that had no Swift compiler. CI is green: the app builds, and the core tests pass on Linux and on macOS. **The app has never been run on a real book yet.** Trying it is the next goal.
 
 ## Decisions made by Michele
 
@@ -8,8 +8,9 @@ The project was written in a Claude chat that had no Swift compiler. CI is green
 - **All-native Swift engine:** Apple Vision for OCR, with hand-written erasing and lettering. Michele turned down manga-image-translator (Python), which gives better quality but needs a Python environment of several GB. It could come back later as an optional engine, but only if Michele asks for it.
 - **GitHub repository** `mik12358/Mangatranslator`, created with **SHA-256** object IDs. `actions/checkout` cannot fetch it, so CI clones with `git clone` (this needs a recent git: Ubuntu 24.04 or macOS).
 - **Default model `qwen3:8b`**, chosen for the 16 GB of memory.
-- **Minimum system macOS 27.3**; CI builds with Xcode 27.
+- **Minimum system macOS 27.0, built with Xcode 27.3.** Michele first asked for 27.3. He moved it to 27.0 so that the tests can run on the GitHub `xcode-27` runner, which has macOS 27.0.1.
 - **User interface and documentation in English.**
+- **The app is called Mangatranslator**, like the repository (it was MangaTraduci).
 
 ## Design choices (proposed by Claude, not discussed in detail)
 
@@ -20,7 +21,6 @@ The project was written in a Claude chat that had no Swift compiler. CI is green
 - Models with the `thinking` capability (read from `/api/show`) are sent `think: false`.
 - The model prompt is in English and asks for Italian output.
 - Lettering is all caps in `AvenirNextCondensed-DemiBold`; both can be changed in Settings.
-- The app is still called MangaTraduci, while the repository is called Mangatranslator. Ask Michele whether he wants to rename the app.
 
 ## How the image side works
 

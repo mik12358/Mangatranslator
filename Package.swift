@@ -11,13 +11,13 @@ var products: [Product] = []
 
 #if os(macOS)
 // macOS app: PDFKit, Vision, CoreText, SwiftUI.
-targets.append(.executableTarget(name: "MangaTraduci", dependencies: ["MangaCore"]))
-products.append(.executable(name: "MangaTraduci", targets: ["MangaTraduci"]))
+targets.append(.executableTarget(name: "Mangatranslator", dependencies: ["MangaCore"]))
+products.append(.executable(name: "Mangatranslator", targets: ["Mangatranslator"]))
 #endif
 
 let package = Package(
-    name: "MangaTraduci",
-    platforms: [.macOS("27.3")],
+    name: "Mangatranslator",
+    platforms: [.macOS("27.0")],
     products: products,
     targets: targets
 )

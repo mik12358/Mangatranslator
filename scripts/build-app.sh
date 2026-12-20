@@ -1,31 +1,31 @@
 #!/bin/bash
-# Builds build/MangaTraduci.app (Apple Silicon) and a zip of it.
+# Builds build/Mangatranslator.app (Apple Silicon) and a zip of it.
 # The app is signed ad hoc: the first time, open it with Control-click → Open.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 VERSION="${VERSION:-0.0.1}"
 swift build -c release --arch arm64
-BIN="$(swift build -c release --arch arm64 --show-bin-path)/MangaTraduci"
+BIN="$(swift build -c release --arch arm64 --show-bin-path)/Mangatranslator"
 
-APP="build/MangaTraduci.app"
+APP="build/Mangatranslator.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/MangaTraduci"
+cp "$BIN" "$APP/Contents/MacOS/Mangatranslator"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>MangaTraduci</string>
-    <key>CFBundleDisplayName</key><string>MangaTraduci</string>
-    <key>CFBundleIdentifier</key><string>it.mspinolo.MangaTraduci</string>
-    <key>CFBundleExecutable</key><string>MangaTraduci</string>
+    <key>CFBundleName</key><string>Mangatranslator</string>
+    <key>CFBundleDisplayName</key><string>Mangatranslator</string>
+    <key>CFBundleIdentifier</key><string>it.mspinolo.Mangatranslator</string>
+    <key>CFBundleExecutable</key><string>Mangatranslator</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>${VERSION}</string>
     <key>CFBundleVersion</key><string>${VERSION}</string>
-    <key>LSMinimumSystemVersion</key><string>27.3</string>
+    <key>LSMinimumSystemVersion</key><string>27.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
@@ -39,5 +39,5 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 
 codesign --force --deep --sign - "$APP"
-(cd build && rm -f MangaTraduci.zip && ditto -c -k --keepParent MangaTraduci.app MangaTraduci.zip)
+(cd build && rm -f Mangatranslator.zip && ditto -c -k --keepParent Mangatranslator.app Mangatranslator.zip)
 echo "Built $APP"

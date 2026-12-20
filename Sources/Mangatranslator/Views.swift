@@ -4,12 +4,12 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 @main
-struct MangaTraduciApp: App {
+struct MangatranslatorApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model = AppModel()
 
     var body: some Scene {
-        WindowGroup("MangaTraduci") {
+        WindowGroup("Mangatranslator") {
             ContentView()
                 .environmentObject(model)
         }

@@ -9,7 +9,7 @@ public enum ComicInfo {
             "  <Title>\(escape(title))</Title>",
             "  <PageCount>\(pageCount)</PageCount>",
             "  <LanguageISO>it</LanguageISO>",
-            "  <Notes>Machine-translated with MangaTraduci</Notes>"
+            "  <Notes>Machine-translated with Mangatranslator</Notes>"
         ]
         if rightToLeft {
             lines.append("  <Manga>YesAndRightToLeft</Manga>")

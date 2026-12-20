@@ -2,54 +2,75 @@ name: CI
 
 on:
   push:
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
   pull_request:
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+  workflow_dispatch:
+
+# A newer push to the same branch cancels the run that is still going.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   core-linux:
     name: Core on Linux
     runs-on: ubuntu-latest
     container: swift:6.0-noble
+    timeout-minutes: 20
     steps:
-      - run: apt-get update && apt-get install -y unzip git python3
+      - name: Install tools
+        run: apt-get update -qq && apt-get install -y -qq --no-install-recommends unzip git python3 > /dev/null
       # The repository uses SHA-256 object IDs, which actions/checkout cannot fetch.
       - name: Checkout
         run: |
           git config --global --add safe.directory '*'
-          git clone --no-checkout "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
-          git checkout --detach "${{ github.sha }}"
-      - run: ./scripts/ci-run.sh swift build
-      - run: ./scripts/ci-run.sh swift test
+          git clone --quiet --no-checkout --filter=blob:none "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
+          git checkout --quiet --detach "${{ github.sha }}"
+      - name: Build and test
+        run: ./scripts/ci-run.sh swift test
 
   macos:
     name: App on macOS
     runs-on: xcode-27
+    timeout-minutes: 30
     steps:
-      # The repository uses SHA-256 object IDs, which actions/checkout cannot fetch.
       - name: Checkout
         run: |
-          git config --global --add safe.directory '*'
-          git clone --no-checkout "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
-          git checkout --detach "${{ github.sha }}"
-      # Use the newest released Xcode on the runner: the macOS 27.3 deployment target needs its SDK.
+          git clone --quiet --no-checkout --filter=blob:none "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
+          git checkout --quiet --detach "${{ github.sha }}"
+      # The newest released Xcode on the runner, not the image default (27.0).
       - name: Select Xcode
         run: |
-          ls -d /Applications/Xcode*.app
           xcode=$(ls -d /Applications/Xcode_*.app | grep -viE 'beta|release_candidate' | sort -V | tail -1)
           sudo xcode-select -s "$xcode"
-          sdk=$(xcrun --sdk macosx --show-sdk-version)
-          echo "::notice title=Toolchain::$(basename "$xcode"), macOS SDK $sdk, runner macOS $(sw_vers -productVersion). Installed: $(ls -d /Applications/Xcode*.app | xargs -n1 basename | tr '\n' ' ')"
-      - run: swift --version
-      - run: ./scripts/ci-run.sh swift build
-      # Tests can only run on a system at least as new as the deployment target.
-      - name: Test
-        run: |
-          if [ "$(printf '%s\n' 27.3 "$(sw_vers -productVersion)" | sort -V | head -1)" = "27.3" ]; then
-            ./scripts/ci-run.sh swift test
-          else
-            echo "::warning title=Tests skipped::The runner has macOS $(sw_vers -productVersion), older than the 27.3 deployment target. The core tests still run on Linux."
-          fi
-      - run: ./scripts/ci-run.sh ./scripts/build-app.sh
-      - uses: actions/upload-artifact@v4
+          echo "::notice title=Toolchain::$(basename "$xcode"), macOS SDK $(xcrun --sdk macosx --show-sdk-version), runner macOS $(sw_vers -productVersion)"
+          swift --version
+      - name: Cache build
+        uses: actions/cache@v5
         with:
-          name: MangaTraduci
-          path: build/MangaTraduci.zip
+          path: .build
+          key: spm-${{ runner.os }}-${{ hashFiles('Package.swift', 'Sources/**', 'Tests/**') }}
+          restore-keys: spm-${{ runner.os }}-
+      - name: Build
+        run: ./scripts/ci-run.sh swift build --build-tests
+      - name: Test
+        run: ./scripts/ci-run.sh swift test --skip-build
+      # The release app is built only for pushes to main.
+      - name: Build app
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: ./scripts/ci-run.sh ./scripts/build-app.sh
+      - name: Upload app
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: Mangatranslator
+          path: build/Mangatranslator.zip
+          retention-days: 30

@@ -1,4 +1,4 @@
-# MangaTraduci: instructions for Claude
+# Mangatranslator: instructions for Claude
 
 Read `docs/HANDOFF.md` too: it explains the state of the project, the decisions already made and what has not been verified yet.
 
@@ -16,7 +16,7 @@ Each page goes through these steps:
 6. The page is added to the CBZ, together with a `ComicInfo.xml`.
 
 - `Sources/MangaCore`: portable core, Foundation only (plus CoreGraphics on Apple platforms for `CGRect`), which also builds on Linux. It contains `ZipWriter` (uncompressed CBZ), `TextBlockGrouper`, `TranslationPrompt` (prompt and JSON parsing), `OllamaClient` and `ComicInfo`.
-- `Sources/MangaTraduci`: the macOS-only app. `Package.swift` declares this target only under `#if os(macOS)`. It contains `Imaging` (PDF, OCR, JPEG), `PageEditor` (erasing and lettering), `Pipeline` (settings, pipeline, launching Ollama), `AppModel` and `Views`.
+- `Sources/Mangatranslator`: the macOS-only app. `Package.swift` declares this target only under `#if os(macOS)`. It contains `Imaging` (PDF, OCR, JPEG), `PageEditor` (erasing and lettering), `Pipeline` (settings, pipeline, launching Ollama), `AppModel` and `Views`.
 - `Tests/MangaCoreTests`: XCTest tests for the core.
 
 ## Commands
@@ -24,16 +24,18 @@ Each page goes through these steps:
 ```bash
 swift build                 # everything (on macOS)
 swift test                  # core tests
-swift run MangaTraduci      # run the app without a bundle
-./scripts/build-app.sh      # build/MangaTraduci.app + zip, signed ad hoc
+swift run Mangatranslator   # run the app without a bundle
+./scripts/build-app.sh      # build/Mangatranslator.app + zip, signed ad hoc
 ```
 
-The minimum system is **macOS 27.3**, set in `Package.swift` (`.macOS("27.3")`) and in `LSMinimumSystemVersion` in `scripts/build-app.sh`. Keep the two in sync.
+The minimum system is **macOS 27.0**, set in `Package.swift` (`.macOS("27.0")`) and in `LSMinimumSystemVersion` in `scripts/build-app.sh`. Keep the two in sync.
 
 CI (`.github/workflows/ci.yml`):
 
 - **Linux:** builds and tests the core in the `swift:6.0-noble` container.
-- **macOS:** builds everything on the `xcode-27` runner with the newest released Xcode it has (Xcode 27.3, SDK 27.3, as of December 2026) and builds the `.app`. It runs the tests only if the runner itself has macOS 27.3 or later. In December 2026 the runner has macOS 27.0.1, so on macOS the tests are skipped with a warning, and the core is tested only on Linux.
+- **macOS:** runs on the `xcode-27` runner (macOS 27.0.1 in December 2026) with the newest released Xcode it has (Xcode 27.3, SDK 27.3), not the image default. It builds everything, runs the tests and caches `.build`. The deployment target stays at 27.0 so that the tests can run on that runner.
+- **App:** only for pushes to `main`, CI builds the `.app` and uploads it as the `Mangatranslator` artifact (kept for 30 days).
+- Commits that change only Markdown files or `docs/` do not start CI. A newer push to the same branch cancels the running workflow.
 
 ## Things to know
 

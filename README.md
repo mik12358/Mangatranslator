@@ -1,4 +1,4 @@
-# MangaTraduci
+# Mangatranslator
 
 A macOS app that translates manga PDFs from English into Italian, entirely on your Mac and for free, and saves the result as CBZ files ready for [Komga](https://komga.org).
 
@@ -14,13 +14,13 @@ No data leaves the Mac.
 
 ## Requirements
 
-- macOS 27.3 or later on Apple silicon.
+- macOS 27 or later on Apple silicon.
 - [Ollama](https://ollama.com). If it is not running, the app starts it.
 - An Ollama model. The default is `qwen3:8b` (about 5 GB), which suits a Mac with 16 GB of memory. If you also use Ollama for something else, avoid having two large models loaded at the same time. The app can download the model with its **Download** button.
 
 ## Building
 
-Building needs Xcode 27 (macOS 27 SDK).
+Building needs Xcode 27 (CI uses Xcode 27.3).
 
 ```bash
 git clone https://github.com/mik12358/Mangatranslator.git
@@ -29,11 +29,11 @@ cd Mangatranslator
 open build
 ```
 
-The script creates `build/MangaTraduci.app`, signed ad hoc (no Developer ID). The first time, open it with Control-click → **Open**.
+The script creates `build/Mangatranslator.app`, signed ad hoc (no Developer ID). The first time, open it with Control-click → **Open**.
 
-To try it without building the bundle, run `swift run MangaTraduci`.
+To try it without building the bundle, run `swift run Mangatranslator`.
 
-Every push is built on GitHub: CI compiles the app with Xcode 27, runs the tests and attaches a zip of the app to the run.
+Every push is built on GitHub: CI compiles the app with Xcode 27.3 and runs the tests. For pushes to `main` it also attaches a zip of the app to the run.
 
 ## Using the app
 
@@ -56,5 +56,5 @@ In Settings (⌘,) you can change the font, all caps, page size, JPEG quality, t
 ## Project layout
 
 - `Sources/MangaCore`: portable code (CBZ writer, line grouping, prompt building and parsing, Ollama client). It builds and is tested on Linux too.
-- `Sources/MangaTraduci`: the app (PDFKit, Vision, CoreText, SwiftUI).
+- `Sources/Mangatranslator`: the app (PDFKit, Vision, CoreText, SwiftUI).
 - `Tests/MangaCoreTests`: tests for the core.
