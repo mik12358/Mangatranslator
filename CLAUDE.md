@@ -54,7 +54,19 @@ CI (`.github/workflows/ci.yml`):
 
 ## Releases
 
-Pushing a tag `vX.Y.Z`, or `vX.Y.Z-beta.N` for a pre-release, runs `.github/workflows/release.yml`. It builds and tests on Linux and macOS, builds the app with that version, and publishes a GitHub release with `Mangatranslator-X.Y.Z.zip`. If `docs/release-notes/<tag>.md` exists it is used as the release text; write it before tagging. Tag only a commit whose CI is green.
+To publish a release:
+
+1. Write `docs/release-notes/<tag>.md`.
+2. Put the tag (`vX.Y.Z`, or `vX.Y.Z-beta.N` for a pre-release) in the `RELEASE` file.
+3. Push to `main`.
+
+`.github/workflows/release.yml` then runs:
+
+- it builds and tests on Linux and macOS;
+- it builds the app with that version;
+- it creates the tag on that commit and publishes the GitHub release with `Mangatranslator-X.Y.Z.zip`.
+
+If a release for the tag already exists, it does nothing. The workflow creates the tag itself because Claude's sessions cannot push tags (the git proxy answers 403). Change `RELEASE` only on a commit whose CI is green.
 
 ## Things to know
 

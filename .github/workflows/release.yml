@@ -1,10 +1,15 @@
 name: Release
 
-# Pushing a tag such as v0.0.1 or v0.0.1-beta.1 builds, tests and publishes a
-# GitHub release with the app zip. Tags with a "-" suffix become pre-releases.
+# To release, write the version tag (for example v0.0.1 or v0.0.1-beta.1) in
+# the RELEASE file and push it to main. The workflow builds and tests, creates
+# the tag on that commit and publishes a GitHub release with the app zip.
+# Tags with a "-" suffix become pre-releases. (Tags are created here because
+# Claude's sessions cannot push tags.)
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: [RELEASE]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -37,27 +42,49 @@ jobs:
         run: |
           git clone --quiet --no-checkout --filter=blob:none "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
           git checkout --quiet --detach "${{ github.sha }}"
+      - name: Read version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(tr -d '[:space:]' < RELEASE)
+          if ! printf '%s' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+            echo "::error title=RELEASE::'$tag' is not a version tag like v0.0.1 or v0.0.1-beta.1"
+            exit 1
+          fi
+          if gh release view "$tag" --repo "${{ github.repository }}" > /dev/null 2>&1; then
+            echo "::notice title=Release::$tag already exists; nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: Select Xcode
+        if: steps.version.outputs.skip != 'true'
         run: |
           xcode=$(ls -d /Applications/Xcode_*.app | grep -viE 'beta|release_candidate' | sort -V | tail -1)
           sudo xcode-select -s "$xcode"
           echo "::notice title=Toolchain::$(basename "$xcode"), macOS SDK $(xcrun --sdk macosx --show-sdk-version)"
       - name: Build
+        if: steps.version.outputs.skip != 'true'
         run: ./scripts/ci-run.sh swift build --build-tests
       - name: Test
+        if: steps.version.outputs.skip != 'true'
         run: ./scripts/ci-run.sh swift test --skip-build
       - name: Build app
+        if: steps.version.outputs.skip != 'true'
         env:
           BUILD_NUMBER: ${{ github.run_number }}
-        run: VERSION="${GITHUB_REF_NAME#v}" ./scripts/ci-run.sh ./scripts/build-app.sh
+          TAG: ${{ steps.version.outputs.tag }}
+        run: VERSION="${TAG#v}" ./scripts/ci-run.sh ./scripts/build-app.sh
       - name: Publish release
+        if: steps.version.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
-          tag="$GITHUB_REF_NAME"
+          tag="$TAG"
           asset="build/Mangatranslator-${tag#v}.zip"
           cp build/Mangatranslator.zip "$asset"
-          args=(--repo "${{ github.repository }}" --verify-tag --title "Mangatranslator ${tag#v}")
+          args=(--repo "${{ github.repository }}" --target "$GITHUB_SHA" --title "Mangatranslator ${tag#v}")
           notes="docs/release-notes/${tag}.md"
           if [ -f "$notes" ]; then args+=(--notes-file "$notes"); else args+=(--generate-notes); fi
           case "$tag" in *-*) args+=(--prerelease) ;; esac
