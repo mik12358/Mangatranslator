@@ -8,10 +8,14 @@ jobs:
   core-linux:
     name: Nucleo su Linux
     runs-on: ubuntu-latest
-    container: swift:6.0
+    container: swift:6.0-noble
     steps:
-      - uses: actions/checkout@v4
-      - run: apt-get update && apt-get install -y unzip
+      - run: apt-get update && apt-get install -y unzip git
+      # The repository uses SHA-256 object IDs, which actions/checkout cannot fetch.
+      - name: Checkout
+        run: |
+          git clone --no-checkout "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
+          git checkout --detach "${{ github.sha }}"
       - run: swift build
       - run: swift test
 
@@ -19,7 +23,11 @@ jobs:
     name: App su macOS
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      # The repository uses SHA-256 object IDs, which actions/checkout cannot fetch.
+      - name: Checkout
+        run: |
+          git clone --no-checkout "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
+          git checkout --detach "${{ github.sha }}"
       - run: swift --version
       - run: swift build
       - run: swift test
