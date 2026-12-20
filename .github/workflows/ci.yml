@@ -10,15 +10,15 @@ jobs:
     runs-on: ubuntu-latest
     container: swift:6.0-noble
     steps:
-      - run: apt-get update && apt-get install -y unzip git
+      - run: apt-get update && apt-get install -y unzip git python3
       # The repository uses SHA-256 object IDs, which actions/checkout cannot fetch.
       - name: Checkout
         run: |
           git config --global --add safe.directory '*'
           git clone --no-checkout "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
           git checkout --detach "${{ github.sha }}"
-      - run: swift build
-      - run: swift test
+      - run: ./scripts/ci-run.sh swift build
+      - run: ./scripts/ci-run.sh swift test
 
   macos:
     name: App su macOS
@@ -31,9 +31,9 @@ jobs:
           git clone --no-checkout "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
           git checkout --detach "${{ github.sha }}"
       - run: swift --version
-      - run: swift build
-      - run: swift test
-      - run: ./scripts/build-app.sh
+      - run: ./scripts/ci-run.sh swift build
+      - run: ./scripts/ci-run.sh swift test
+      - run: ./scripts/ci-run.sh ./scripts/build-app.sh
       - uses: actions/upload-artifact@v4
         with:
           name: MangaTraduci
