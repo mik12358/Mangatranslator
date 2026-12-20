@@ -30,11 +30,11 @@ jobs:
           git config --global --add safe.directory '*'
           git clone --no-checkout "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
           git checkout --detach "${{ github.sha }}"
-      # Use the newest Xcode on the runner: the macOS 27.3 deployment target needs its SDK.
+      # Use the newest released Xcode on the runner: the macOS 27.3 deployment target needs its SDK.
       - name: Select Xcode
         run: |
           ls -d /Applications/Xcode*.app
-          xcode=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          xcode=$(ls -d /Applications/Xcode_*.app | grep -viE 'beta|release_candidate' | sort -V | tail -1)
           sudo xcode-select -s "$xcode"
           sdk=$(xcrun --sdk macosx --show-sdk-version)
           echo "::notice title=Toolchain::$(basename "$xcode"), macOS SDK $sdk, runner macOS $(sw_vers -productVersion). Installed: $(ls -d /Applications/Xcode*.app | xargs -n1 basename | tr '\n' ' ')"
