@@ -1,0 +1,64 @@
+name: Release
+
+# Pushing a tag such as v0.0.1 or v0.0.1-beta.1 builds, tests and publishes a
+# GitHub release with the app zip. Tags with a "-" suffix become pre-releases.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  core-linux:
+    name: Core on Linux
+    runs-on: ubuntu-latest
+    container: swift:6.0-noble
+    timeout-minutes: 20
+    steps:
+      - name: Install tools
+        run: apt-get update -qq && apt-get install -y -qq --no-install-recommends unzip git python3 > /dev/null
+      # The repository uses SHA-256 object IDs, which actions/checkout cannot fetch.
+      - name: Checkout
+        run: |
+          git config --global --add safe.directory '*'
+          git clone --quiet --no-checkout --filter=blob:none "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
+          git checkout --quiet --detach "${{ github.sha }}"
+      - name: Build and test
+        run: ./scripts/ci-run.sh swift test
+
+  release:
+    name: Build and publish
+    needs: core-linux
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        run: |
+          git clone --quiet --no-checkout --filter=blob:none "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
+          git checkout --quiet --detach "${{ github.sha }}"
+      - name: Select Xcode
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app | grep -viE 'beta|release_candidate' | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          echo "::notice title=Toolchain::$(basename "$xcode"), macOS SDK $(xcrun --sdk macosx --show-sdk-version)"
+      - name: Build
+        run: ./scripts/ci-run.sh swift build --build-tests
+      - name: Test
+        run: ./scripts/ci-run.sh swift test --skip-build
+      - name: Build app
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: VERSION="${GITHUB_REF_NAME#v}" ./scripts/ci-run.sh ./scripts/build-app.sh
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          asset="build/Mangatranslator-${tag#v}.zip"
+          cp build/Mangatranslator.zip "$asset"
+          args=(--repo "${{ github.repository }}" --verify-tag --title "Mangatranslator ${tag#v}")
+          notes="docs/release-notes/${tag}.md"
+          if [ -f "$notes" ]; then args+=(--notes-file "$notes"); else args+=(--generate-notes); fi
+          case "$tag" in *-*) args+=(--prerelease) ;; esac
+          ./scripts/ci-run.sh gh release create "$tag" "$asset" "${args[@]}"

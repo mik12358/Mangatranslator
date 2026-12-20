@@ -15,8 +15,23 @@ Each page goes through these steps:
 5. CoreText letters the Italian in place of the English.
 6. The page is added to the CBZ, together with a `ComicInfo.xml`.
 
-- `Sources/MangaCore`: portable core, Foundation only (plus CoreGraphics on Apple platforms for `CGRect`), which also builds on Linux. It contains `ZipWriter` (uncompressed CBZ), `TextBlockGrouper`, `TranslationPrompt` (prompt and JSON parsing), `OllamaClient` and `ComicInfo`.
-- `Sources/Mangatranslator`: the macOS-only app. `Package.swift` declares this target only under `#if os(macOS)`. It contains `Imaging` (PDF, OCR, JPEG), `PageEditor` (erasing and lettering), `Pipeline` (settings, pipeline, launching Ollama), `AppModel` and `Views`.
+- `Sources/MangaCore`: portable core, Foundation only (plus CoreGraphics on Apple platforms for `CGRect`), which also builds on Linux. It contains:
+  - `ZipWriter`: uncompressed CBZ;
+  - `TextBlockGrouper`;
+  - `TranslationPrompt`: prompt and JSON parsing;
+  - `OllamaClient`: including `/api/ps` and unloading models;
+  - `ComicInfo`: including the names of partial outputs;
+  - `TranslationScope`: all pages, a range or a sample;
+  - `Progress`: `PipelineStage` and `ProgressEstimator`;
+  - `ActivityLog`: `LogEntry` and `LogFiles`.
+- `Sources/Mangatranslator`: the macOS-only app. `Package.swift` declares this target only under `#if os(macOS)`. It contains:
+  - `Imaging`: PDF, OCR, JPEG;
+  - `PageEditor`: erasing and lettering;
+  - `Pipeline`: settings, `PageProcessor` and `TranslationPipeline`, which emits `PipelineEvent`s;
+  - `OllamaController`: start and stop Ollama, plus `ActivityLog`, the on-screen log and log files;
+  - `AppModel`;
+  - `CompareModel`;
+  - the views: `App`, `MainView`, `PreviewViews`, `LogsView`, `CompareView`, `SettingsView`.
 - `Tests/MangaCoreTests`: XCTest tests for the core.
 
 ## Commands
@@ -36,6 +51,10 @@ CI (`.github/workflows/ci.yml`):
 - **macOS:** runs on the `xcode-27` runner (macOS 27.0.1 in December 2026) with the newest released Xcode it has (Xcode 27.3, SDK 27.3), not the image default. It builds everything, runs the tests and caches `.build`. The deployment target stays at 27.0 so that the tests can run on that runner.
 - **App:** only for pushes to `main`, CI builds the `.app` and uploads it as the `Mangatranslator` artifact (kept for 30 days).
 - Commits that change only Markdown files or `docs/` do not start CI. A newer push to the same branch cancels the running workflow.
+
+## Releases
+
+Pushing a tag `vX.Y.Z`, or `vX.Y.Z-beta.N` for a pre-release, runs `.github/workflows/release.yml`. It builds and tests on Linux and macOS, builds the app with that version, and publishes a GitHub release with `Mangatranslator-X.Y.Z.zip`. If `docs/release-notes/<tag>.md` exists it is used as the release text; write it before tagging. Tag only a commit whose CI is green.
 
 ## Things to know
 

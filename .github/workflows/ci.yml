@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    branches: ["**"]   # tags are built by release.yml
     paths-ignore:
       - "**.md"
       - "docs/**"

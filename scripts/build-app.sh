@@ -4,7 +4,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="${VERSION:-0.0.1}"
+VERSION="${VERSION:-0.0.0}"
+SHORT_VERSION="${VERSION%%-*}"        # 0.0.1-beta.1 -> 0.0.1
+BUILD_NUMBER="${BUILD_NUMBER:-1}"
 swift build -c release --arch arm64
 BIN="$(swift build -c release --arch arm64 --show-bin-path)/Mangatranslator"
 
@@ -23,8 +25,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleIdentifier</key><string>it.mspinolo.Mangatranslator</string>
     <key>CFBundleExecutable</key><string>Mangatranslator</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>${VERSION}</string>
-    <key>CFBundleVersion</key><string>${VERSION}</string>
+    <key>CFBundleShortVersionString</key><string>${SHORT_VERSION}</string>
+    <key>CFBundleVersion</key><string>${BUILD_NUMBER}</string>
+    <key>MangatranslatorVersion</key><string>${VERSION}</string>
     <key>LSMinimumSystemVersion</key><string>27.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
     <key>NSHighResolutionCapable</key><true/>

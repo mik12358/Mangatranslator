@@ -1,19 +1,19 @@
 # Roadmap
 
-Agreed with Michele on 20 December 2026. Work proceeds one milestone at a time. At the end of each milestone, CI must be green and Michele reviews the result before the next one starts. Each milestone is one or more commits on `main`.
+Agreed with Michele on 20 December 2026. On the same day Michele asked to implement M1–M4 together and publish a pre-release once all tests pass: M1–M4 were implemented in one commit, and pre-release `v0.0.1-beta.1` was published. They have not been tried on a real Mac yet; that is part of M5. Work proceeds one milestone at a time. At the end of each milestone, CI must be green and Michele reviews the result before the next one starts. Each milestone is one or more commits on `main`.
 
 Status legend: ⬜ to do · 🔄 in progress · ✅ done
 
-## M1 — Models and Ollama control ⬜
+## M1 — Models and Ollama control ✅
 
-1. **Default model:** `gemma4:12b-it-qat` (7.15 GB) instead of `qwen3:8b`. Gemma models are strong on European languages, and the QAT build leaves more headroom on a 16 GB Mac. *To confirm with Michele: QAT or the standard `gemma4:12b` (8 GB).*
+1. **Default model:** `gemma4:12b-it-qat` (7.15 GB) instead of `qwen3:8b`. Gemma models are strong on European languages, and the QAT build leaves more headroom on a 16 GB Mac. Michele chose QAT.
 2. **Start Ollama** button, shown when Ollama does not answer. It assumes Ollama is already installed (`/Applications/Ollama.app` or Homebrew `ollama serve`). The app shows what is happening: "Starting Ollama…", "Ollama is not installed", "Ollama did not start within 15 seconds".
 3. **Stop Ollama** button, with a confirmation that warns that other apps (PhotoPrism) use it too. It quits Ollama.app, or ends the `ollama serve` process. Before quitting it unloads the models.
 4. **Setting:** start Ollama automatically when the app opens (on by default).
 5. **Loaded models:** the app shows the models currently in memory (`/api/ps`), with their size, and an **Unload** button for each (`keep_alive: 0`) to free memory.
 6. **Core:** `OllamaClient` gains `runningModels()` and `unload(model:)`, with tests.
 
-## M2 — Progress and activity log ⬜
+## M2 — Progress and activity log ✅
 
 1. **Queue level:** "Book 2 of 5", an overall progress bar and the estimated time to finish, based on the average seconds per page.
 2. **Book level:** page *x* of *y*, the current stage shown clearly, seconds per page and time left for the book. The stages are:
@@ -33,18 +33,18 @@ Status legend: ⬜ to do · 🔄 in progress · ✅ done
 6. **Balloon inspector:** in the preview, hovering over a balloon shows the English text read by OCR and its translation.
 7. **Core:** the stage list, the time estimate (`ProgressEstimator`) and the log line format live in `MangaCore`, with tests.
 
-## M3 — Choosing what to translate ⬜
+## M3 — Choosing what to translate ✅
 
 1. **Load without starting:** dropping or adding PDFs only adds them to the list. Nothing starts until Michele chooses.
 2. **Translate selected / Translate all:** translate one book, several selected books, or the whole list in a batch.
 3. **Per-book scope**, set from the book's row:
    - all pages (default);
    - a page range (for example 10–25);
-   - a percentage, as a sample to judge a model. It offers 5%, 10%, 25% or a custom value, taken as pages spread evenly through the book (always including the first page with text). A sample run has no effect on the full translation.
+   - a percentage, as a sample to judge a model. It offers 5%, 10%, 25% or a custom value, taken as the middle page of equal slices of the book, so the pages are spread evenly and the cover is usually skipped. A sample run has no effect on the full translation.
 4. **Where samples go:** a sample produces `Title [ITA sample <model>].cbz` in a separate evaluation folder (default `~/Documents/Mangatranslator Samples`, changeable in Settings). It never goes into the Komga library, and it is not counted as "already translated".
 5. **Core:** page selection (all, range, percentage sample) and output naming in `MangaCore`, with tests.
 
-## M4 — Model comparison ⬜
+## M4 — Model comparison ✅
 
 1. **Compare models** window: choose a PDF (also from the list) and a page, with a preview, then choose two installed models.
 2. **Order of work:** the page is read once (OCR). It is translated with model A; model A is unloaded; then it is translated with model B. Two 7–8 GB models do not fit in memory together on 16 GB.
@@ -52,14 +52,15 @@ Status legend: ⬜ to do · 🔄 in progress · ✅ done
 4. **Use as default:** sets the preferred model as the default.
 5. **Possible extension, to discuss after the first use:** compare on a percentage sample (M3) rather than on a single page.
 
-## M5 — First real test and release 0.0.1 ⬜
+## M5 — First real test and release 0.0.1 🔄
 
 1. Michele tries the app on his books. Claude fixes what is visible in the results. To tune:
    - grouping and erasing thresholds;
    - text size;
    - prompt.
 2. Check the points listed under "Still to verify" in `HANDOFF.md`: rotated pages, bitmap row order, drag and drop from the Finder.
-3. Publish release **0.0.1** on GitHub, with the app zip built by CI.
+3. ✅ Pre-release **0.0.1-beta.1** published by the release workflow.
+4. After Michele's test and the fixes, publish release **0.0.1**.
 
 ## Later ideas (not scheduled; each needs Michele's approval)
 

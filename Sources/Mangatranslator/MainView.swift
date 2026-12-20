@@ -418,6 +418,14 @@ struct ScopeEditor: View {
 struct ListButtons: View {
     @EnvironmentObject private var model: AppModel
 
+    /// Books that "Translate All" picks up.
+    static func waiting(_ job: AppModel.Job) -> Bool {
+        switch job.status {
+        case .idle, .cancelled, .failed: return true
+        default: return false
+        }
+    }
+
     var body: some View {
         HStack {
             Button("Add…") { MainView.choose(into: model) }
@@ -433,7 +441,7 @@ struct ListButtons: View {
                     .disabled(model.selection.isEmpty)
                 Button("Translate All") { model.translate() }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(!model.jobs.contains { $0.status == .idle || $0.status == .cancelled })
+                    .disabled(!model.jobs.contains(where: Self.waiting))
             }
         }
     }

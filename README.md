@@ -16,7 +16,11 @@ No data leaves the Mac.
 
 - macOS 27 or later on Apple silicon.
 - [Ollama](https://ollama.com). If it is not running, the app starts it.
-- An Ollama model. The default is `qwen3:8b` (about 5 GB), which suits a Mac with 16 GB of memory. If you also use Ollama for something else, avoid having two large models loaded at the same time. The app can download the model with its **Download** button.
+- An Ollama model. The default is `gemma4:12b-it-qat` (about 7 GB), which suits a Mac with 16 GB of memory. If you also use Ollama for something else, avoid having two large models loaded at the same time: the app shows the models in memory and can unload them. It can also download the model with its **Download** button.
+
+## Installing a release
+
+Download the zip from [Releases](https://github.com/mik12358/Mangatranslator/releases), unzip it and move `Mangatranslator.app` to Applications. The app is not notarized, so macOS blocks it the first time. Open it once, then go to System Settings › Privacy & Security and click **Open Anyway**. Alternatively, run `xattr -dr com.apple.quarantine /Applications/Mangatranslator.app`.
 
 ## Building
 
@@ -29,7 +33,7 @@ cd Mangatranslator
 open build
 ```
 
-The script creates `build/Mangatranslator.app`, signed ad hoc (no Developer ID). The first time, open it with Control-click → **Open**.
+The script creates `build/Mangatranslator.app`, signed ad hoc (no Developer ID).
 
 To try it without building the bundle, run `swift run Mangatranslator`.
 
@@ -37,14 +41,25 @@ Every push is built on GitHub: CI compiles the app with Xcode 27.3 and runs the 
 
 ## Using the app
 
-1. Drop PDFs, or folders that contain them, onto the window.
-2. Choose the destination folder. Usually this is a folder of your Komga library, which can be an SMB or NFS share mounted on the Mac. If you choose nothing, each CBZ is saved next to its PDF.
-3. Click **Translate**. The right-hand pane shows the last page, original and translated.
-4. In Komga, scan the library.
+1. **Ollama.** The app starts Ollama when it opens (this can be turned off in Settings). The Ollama panel has **Start Ollama** and **Stop Ollama** buttons, the model menu, and the models loaded in memory with an **Unload** button.
+2. **Add books.** Drop PDFs, or folders that contain them, onto the window. Adding starts nothing.
+3. **Choose the library folder.** Usually this is a folder of your Komga library, which can be an SMB or NFS share mounted on the Mac. If you choose nothing, each CBZ is saved next to its PDF.
+4. **Choose the pages.** Each book can be set to all pages, a page range, or a sample (5%, 10%, 25% or a custom percentage of pages spread through the book). Use the menu on the book's row or the context menu, which also works on several selected books.
+5. **Translate.** Click **Translate Selected** or **Translate All**.
+   - **Progress:** the panel shows the book, the page, the current stage and the time left.
+   - **Activity:** the panel lists what happened, including pages without text, retried replies and balloons left in English.
+   - **Preview:** shows the last page, original and translated. Point at a balloon to see the English that was read and its translation.
+6. **Komga.** Scan the library.
+
+Partial translations (page ranges and samples) go to the samples folder (default `~/Documents/Mangatranslator Samples`) and are named after the model, for example `Vol 01 [ITA sample 10% gemma4-12b-it-qat].cbz`. They never go to the library.
 
 Books that are already translated are skipped; you can change this in Settings. Each CBZ is written to a temporary file and renamed only when it is complete, so an interrupted run never leaves a half-written file in the library.
 
-In Settings (⌘,) you can change the font, all caps, page size, JPEG quality, the Ollama address and the model.
+**Activity logs.** Each book run is logged to `~/Library/Logs/Mangatranslator/`. Open them with Translate › Show Logs.
+
+**Compare Models** (Translate › Compare Models…). Choose a book, a page and two models. The page is read once and translated by each model in turn; the first model is unloaded before the second runs. The window shows both pages, a line-by-line table, the times, and a **Use as Default** button.
+
+In Settings (⌘,) you can change the Ollama address and auto-start, the model, the font, all caps, page size, JPEG quality, the samples folder and more.
 
 ## Limitations
 
@@ -56,5 +71,6 @@ In Settings (⌘,) you can change the font, all caps, page size, JPEG quality, t
 ## Project layout
 
 - `Sources/MangaCore`: portable code (CBZ writer, line grouping, prompt building and parsing, Ollama client). It builds and is tested on Linux too.
+- `Sources/MangaCore` also holds the time estimates, page stages, log lines and page selection (all pages, range, sample).
 - `Sources/Mangatranslator`: the app (PDFKit, Vision, CoreText, SwiftUI).
 - `Tests/MangaCoreTests`: tests for the core.

@@ -1,13 +1,13 @@
 # Project state (20 December 2026)
 
-The project was written in a Claude chat that had no Swift compiler. CI is green: the app builds, and the core tests pass on Linux and on macOS. **The app has never been run on a real book yet.** Trying it is the next goal.
+The project was written in a Claude chat that had no Swift compiler. CI is green: the app builds, and the core tests pass on Linux and on macOS. Milestones M1–M4 of `docs/ROADMAP.md` are implemented. Pre-release `v0.0.1-beta.1` is published. **The app has never been run on a real book yet.** Michele's first test is the next goal (M5).
 
 ## Decisions made by Michele
 
 - **Free, local translation** with Ollama on the Mac mini M4. The model is not bundled into the app: Ollama is already installed and manages the models, and bundling one would mean an app of several GB and two copies of the model in memory.
 - **All-native Swift engine:** Apple Vision for OCR, with hand-written erasing and lettering. Michele turned down manga-image-translator (Python), which gives better quality but needs a Python environment of several GB. It could come back later as an optional engine, but only if Michele asks for it.
 - **GitHub repository** `mik12358/Mangatranslator`, created with **SHA-256** object IDs. `actions/checkout` cannot fetch it, so CI clones with `git clone` (this needs a recent git: Ubuntu 24.04 or macOS).
-- **Default model `qwen3:8b`**, chosen for the 16 GB of memory.
+- **Default model `gemma4:12b-it-qat`**, chosen after research on local models for European languages and on the 16 GB memory budget. It was previously `qwen3:8b`.
 - **Minimum system macOS 27.0, built with Xcode 27.3.** Michele first asked for 27.3. He moved it to 27.0 so that the tests can run on the GitHub `xcode-27` runner, which has macOS 27.0.1.
 - **User interface and documentation in English.**
 - **The app is called Mangatranslator**, like the repository (it was MangaTraduci).
@@ -17,6 +17,9 @@ The project was written in a Claude chat that had no Swift compiler. CI is green
 - Output is CBZ with JPEG pages (quality 0.9, long side 2400 px), named `Title [ITA].cbz`.
 - `ComicInfo.xml` with `LanguageISO=it` and, when enabled, `Manga=YesAndRightToLeft`.
 - The CBZ is written to `.name.part` and renamed at the end. Books that are already translated are skipped unless overwriting is turned on.
+- Logs go to `~/Library/Logs/Mangatranslator/`, not next to the CBZ, to keep the Komga library clean.
+- Partial translations (ranges and samples) go to the samples folder and are named after the scope and the model.
+- **Stop Ollama** first unloads the models, then quits Ollama.app or ends `ollama serve`. As a last resort it runs `pkill -x ollama`. If Ollama is managed elsewhere (for example by Homebrew services), the app says so.
 - Translation runs one page at a time, with a JSON reply `{"1": "..."}`. The last 10 lines are passed to the model as context. If lines are missing, the request is repeated once; anything still missing stays in English.
 - Models with the `thinking` capability (read from `/api/show`) are sent `think: false`.
 - The model prompt is in English and asks for Italian output.
