@@ -15,7 +15,7 @@ struct MangaTraduciApp: App {
         }
         .commands {
             CommandGroup(after: .newItem) {
-                Button("Aggiungi PDF o cartelle…") { ContentView.choose(into: model) }
+                Button("Add PDFs or Folders…") { ContentView.choose(into: model) }
                     .keyboardShortcut("o")
             }
         }
@@ -55,16 +55,16 @@ struct ContentView: View {
                         .textSelection(.enabled)
                 }
                 HStack {
-                    Button("Aggiungi…") { Self.choose(into: model) }
-                    Button("Togli completati") { model.clearFinished() }
+                    Button("Add…") { Self.choose(into: model) }
+                    Button("Clear Finished") { model.clearFinished() }
                         .disabled(model.isRunning)
-                    Button("Riprova errori") { model.retryFailed() }
+                    Button("Retry Failed") { model.retryFailed() }
                         .disabled(model.isRunning)
                     Spacer()
                     if model.isRunning {
-                        Button("Ferma") { model.stop() }
+                        Button("Stop") { model.stop() }
                     } else {
-                        Button("Traduci") { model.start() }
+                        Button("Translate") { model.start() }
                             .keyboardShortcut(.defaultAction)
                             .disabled(!model.jobs.contains { $0.status == .waiting })
                     }
@@ -91,7 +91,7 @@ struct ContentView: View {
         panel.canChooseFiles = true
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
-        panel.message = "Scegli i PDF da tradurre o le cartelle che li contengono"
+        panel.message = "Choose the PDFs to translate, or folders that contain them"
         if panel.runModal() == .OK { model.add(panel.urls) }
     }
 }
@@ -114,19 +114,19 @@ struct OllamaBar: View {
                     } label: {
                         Image(systemName: "arrow.clockwise")
                     }
-                    .help("Controlla di nuovo Ollama, avviandolo se serve")
+                    .help("Check Ollama again, starting it if needed")
                 }
                 HStack {
-                    Picker("Modello", selection: $modelName) {
+                    Picker("Model", selection: $modelName) {
                         ForEach(choices, id: \.self) { Text($0).tag($0) }
                     }
                     .disabled(model.isRunning)
                     if case .ready = model.ollamaState, !model.isInstalled(modelName) {
                         if model.isPulling {
                             ProgressView().controlSize(.small)
-                            Text("Download…").foregroundStyle(.secondary)
+                            Text("Downloading…").foregroundStyle(.secondary)
                         } else {
-                            Button("Scarica") { Task { await model.pull(modelName) } }
+                            Button("Download") { Task { await model.pull(modelName) } }
                         }
                     }
                 }
@@ -154,10 +154,10 @@ struct OllamaBar: View {
 
     private var statusText: String {
         switch model.ollamaState {
-        case let .ready(version): return "In funzione (versione \(version))"
-        case .checking: return "Controllo in corso…"
-        case .unavailable: return "Non raggiungibile"
-        case .unknown: return "Stato sconosciuto"
+        case let .ready(version): return "Running (version \(version))"
+        case .checking: return "Checking…"
+        case .unavailable: return "Not reachable"
+        case .unknown: return "Unknown"
         }
     }
 }
@@ -168,23 +168,23 @@ struct OutputFolderRow: View {
 
     var body: some View {
         HStack {
-            Text("Destinazione:")
-            Text(outputFolder.isEmpty ? "stessa cartella del PDF" : outputFolder)
+            Text("Destination:")
+            Text(outputFolder.isEmpty ? "same folder as the PDF" : outputFolder)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .foregroundStyle(.secondary)
                 .help(outputFolder)
             Spacer()
-            Button("Scegli…") {
+            Button("Choose…") {
                 let panel = NSOpenPanel()
                 panel.canChooseFiles = false
                 panel.canChooseDirectories = true
                 panel.canCreateDirectories = true
-                panel.message = "Cartella in cui salvare i CBZ tradotti (per esempio la libreria di Komga)"
+                panel.message = "Folder for the translated CBZ files (for example your Komga library)"
                 if panel.runModal() == .OK, let url = panel.url { outputFolder = url.path }
             }
             if !outputFolder.isEmpty {
-                Button("Ripristina") { outputFolder = "" }
+                Button("Reset") { outputFolder = "" }
             }
         }
         .disabled(model.isRunning)
@@ -202,7 +202,7 @@ struct JobList: View {
                     Image(systemName: "doc.on.doc")
                         .font(.largeTitle)
                         .foregroundStyle(.secondary)
-                    Text("Trascina qui i PDF o le cartelle dei manga")
+                    Text("Drop manga PDFs or folders here")
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -211,10 +211,10 @@ struct JobList: View {
                     ForEach(model.jobs) { job in
                         JobRow(job: job)
                             .contextMenu {
-                                Button("Mostra nel Finder") {
+                                Button("Show in Finder") {
                                     NSWorkspace.shared.activateFileViewerSelecting([job.url])
                                 }
-                                Button("Togli dalla lista") { model.remove(job.id) }
+                                Button("Remove from List") { model.remove(job.id) }
                             }
                     }
                 }
@@ -280,12 +280,12 @@ struct JobRow: View {
 
     private var detail: String {
         switch job.status {
-        case .waiting: return "In attesa"
-        case let .running(page, total): return total > 0 ? "Pagina \(page) di \(total)" : "Avvio…"
-        case .done: return "Fatto"
-        case .skipped: return "Già tradotto"
-        case .cancelled: return "Fermato"
-        case .failed: return "Errore"
+        case .waiting: return "Waiting"
+        case let .running(page, total): return total > 0 ? "Page \(page) of \(total)" : "Starting…"
+        case .done: return "Done"
+        case .skipped: return "Already translated"
+        case .cancelled: return "Stopped"
+        case .failed: return "Failed"
         }
     }
 }
@@ -297,12 +297,12 @@ struct PreviewPane: View {
         Group {
             if let original = model.previewOriginal, let translated = model.previewTranslated {
                 HStack(spacing: 12) {
-                    page(original, title: "Originale")
-                    page(translated, title: "Tradotta")
+                    page(original, title: "Original")
+                    page(translated, title: "Translated")
                 }
                 .padding()
             } else {
-                Text("Qui compare l'ultima pagina tradotta, accanto all'originale.")
+                Text("The last translated page appears here, next to the original.")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -350,30 +350,30 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section("Traduzione") {
-                TextField("Indirizzo di Ollama", text: $ollamaURL)
-                TextField("Modello", text: $modelName)
-                Toggle("Passa al modello le battute della pagina precedente", isOn: $useContext)
+            Section("Translation") {
+                TextField("Ollama address", text: $ollamaURL)
+                TextField("Model", text: $modelName)
+                Toggle("Give the model the previous page's lines as context", isOn: $useContext)
             }
             Section("Lettering") {
-                Picker("Carattere", selection: $fontName) {
+                Picker("Font", selection: $fontName) {
                     ForEach(fonts, id: \.self) { name in
                         Text(NSFont(name: name, size: 13)?.displayName ?? name)
                             .font(.custom(name, size: 13))
                             .tag(name)
                     }
                 }
-                Toggle("Testo tutto in maiuscolo", isOn: $uppercase)
+                Toggle("All caps", isOn: $uppercase)
             }
-            Section("File") {
-                Picker("Risoluzione pagine (lato lungo)", selection: $longSide) {
+            Section("Output") {
+                Picker("Page size (long side)", selection: $longSide) {
                     ForEach([1600, 2000, 2400, 3000, 3600], id: \.self) { Text("\($0) px").tag($0) }
                 }
                 Slider(value: $jpegQuality, in: 0.6...1, step: 0.05) {
-                    Text("Qualità JPEG \(Int((jpegQuality * 100).rounded()))%")
+                    Text("JPEG quality \(Int((jpegQuality * 100).rounded()))%")
                 }
-                Toggle("Lettura da destra a sinistra (scritto nel ComicInfo per Komga)", isOn: $rightToLeft)
-                Toggle("Sovrascrivi i CBZ già tradotti", isOn: $overwrite)
+                Toggle("Right-to-left reading (written to ComicInfo for Komga)", isOn: $rightToLeft)
+                Toggle("Overwrite existing translated CBZ files", isOn: $overwrite)
             }
         }
         .formStyle(.grouped)

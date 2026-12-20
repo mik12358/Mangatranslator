@@ -12,8 +12,8 @@ enum ImagingError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .cannotOpenPDF: return "Impossibile aprire il PDF."
-        case .cannotEncode: return "Impossibile salvare la pagina in JPEG."
+        case .cannotOpenPDF: return "The PDF could not be opened."
+        case .cannotEncode: return "The page could not be saved as JPEG."
         }
     }
 }

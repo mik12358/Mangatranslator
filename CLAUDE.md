@@ -1,46 +1,56 @@
-# MangaTraduci: istruzioni per Claude
+# MangaTraduci: instructions for Claude
 
-Leggi anche `docs/HANDOFF.md`: spiega lo stato del progetto, le decisioni già prese e cosa non è ancora stato verificato.
+Read `docs/HANDOFF.md` too: it explains the state of the project, the decisions already made and what has not been verified yet.
 
-## Il progetto
+## The project
 
-App macOS (SwiftUI) che traduce manga in PDF dall'inglese all'italiano, tutto in locale, e salva CBZ per la libreria Komga di Michele.
+A macOS app (SwiftUI) that translates manga PDFs from English into Italian, entirely on the Mac, and saves CBZ files for Michele's Komga library.
 
-Ogni pagina passa per questi passi:
+Each page goes through these steps:
 
-1. PDFKit la disegna come immagine.
-2. Apple Vision legge il testo.
-3. Le righe vengono raggruppate in balloon.
-4. Ollama traduce la pagina.
-5. CoreText scrive l'italiano al posto dell'inglese.
-6. La pagina viene aggiunta al CBZ, insieme a un `ComicInfo.xml`.
+1. PDFKit renders it as an image.
+2. Apple Vision reads the text.
+3. The lines are grouped into balloons.
+4. Ollama translates the page.
+5. CoreText letters the Italian in place of the English.
+6. The page is added to the CBZ, together with a `ComicInfo.xml`.
 
-- `Sources/MangaCore`: nucleo portabile, solo Foundation, che compila anche su Linux. Contiene `ZipWriter` (CBZ senza compressione), `TextBlockGrouper`, `TranslationPrompt` (prompt e lettura del JSON), `OllamaClient` e `ComicInfo`.
-- `Sources/MangaTraduci`: app solo macOS. Il target compare in `Package.swift` solo con `#if os(macOS)`. Contiene `Imaging` (PDF, OCR, JPEG), `PageEditor` (cancellazione e lettering), `Pipeline` (impostazioni, pipeline, avvio di Ollama), `AppModel` e `Views`.
-- `Tests/MangaCoreTests`: test XCTest del nucleo.
+- `Sources/MangaCore`: portable core, Foundation only (plus CoreGraphics on Apple platforms for `CGRect`), which also builds on Linux. It contains `ZipWriter` (uncompressed CBZ), `TextBlockGrouper`, `TranslationPrompt` (prompt and JSON parsing), `OllamaClient` and `ComicInfo`.
+- `Sources/MangaTraduci`: the macOS-only app. `Package.swift` declares this target only under `#if os(macOS)`. It contains `Imaging` (PDF, OCR, JPEG), `PageEditor` (erasing and lettering), `Pipeline` (settings, pipeline, launching Ollama), `AppModel` and `Views`.
+- `Tests/MangaCoreTests`: XCTest tests for the core.
 
-## Comandi
+## Commands
 
 ```bash
-swift build                 # tutto (su macOS)
-swift test                  # test del nucleo
-swift run MangaTraduci      # avvia l'app senza bundle
-./scripts/build-app.sh      # build/MangaTraduci.app + zip, firmata ad hoc
+swift build                 # everything (on macOS)
+swift test                  # core tests
+swift run MangaTraduci      # run the app without a bundle
+./scripts/build-app.sh      # build/MangaTraduci.app + zip, signed ad hoc
 ```
 
-La CI (`.github/workflows/ci.yml`) compila e testa il nucleo su Linux con il container `swift:6.0`, e su `macos-15` compila tutto, esegue i test e crea la `.app`.
+The minimum system is **macOS 27.3**, set in `Package.swift` (`.macOS("27.3")`) and in `LSMinimumSystemVersion` in `scripts/build-app.sh`. Keep the two in sync.
 
-## Ambiente di Michele
+CI (`.github/workflows/ci.yml`):
 
-- Mac mini M4 con 16 GB di RAM e macOS 27. Ollama gira lì, su `localhost:11434`, ed è usato anche da PhotoPrism con `qwen2.5vl:7b`.
-- Komga gira su un server Proxmox: i7-8700T, senza GPU. Il lavoro pesante si fa sul Mac e i CBZ vanno in una cartella della libreria di Komga, condivisa e montata sul Mac.
-- I manga sono PDF in inglese.
+- **Linux:** builds and tests the core in the `swift:6.0-noble` container.
+- **macOS:** builds everything on the `xcode-27` runner. It runs the tests only if the runner has macOS 27.3 or later, and builds the `.app`.
 
-## Regole di lavoro
+## Things to know
 
-- Scrivi a Michele in italiano. Il codice e i commenti nel codice sono in inglese, i testi dell'interfaccia in italiano.
-- Prima di ogni tappa importante proponi il piano e aspetta l'approvazione di Michele.
-- Il nucleo deve restare portabile: niente AppKit, CoreGraphics o Vision in `MangaCore`, perché i test girano anche su Linux.
-- Ogni modifica al nucleo va accompagnata da test. Non dichiarare finita una modifica finché la CI non è verde.
-- Non introdurre dipendenze esterne senza chiederlo.
-- Nessun Developer ID e nessuna notarizzazione: la firma è ad hoc. Questa regola viene dal progetto selphyC1500print; chiedi a Michele se vale anche qui.
+- **The repository uses SHA-256 object IDs.** `actions/checkout` cannot fetch it, so the workflow clones with `git clone`. Do not switch back to `actions/checkout`.
+- **The GitHub token in Claude's sessions may not work, so full CI logs may be unreadable.** `scripts/ci-run.sh` turns compiler errors into annotations, which can be read through the public API (`/repos/mik12358/Mangatranslator/check-runs/<job id>/annotations`).
+
+## Michele's setup
+
+- Mac mini M4, 16 GB of memory, macOS 27. Ollama runs there on `localhost:11434` and is also used by PhotoPrism (`qwen2.5vl:7b`).
+- Komga runs on a Proxmox server (i7-8700T, no GPU). The heavy work happens on the Mac, and the CBZ files go into a Komga library folder that is shared and mounted on the Mac.
+- The manga are English PDFs.
+
+## Working rules
+
+- Talk to Michele in Italian. Code, comments, the user interface, documentation and commit messages are in English.
+- Before each significant step, propose the plan and wait for Michele's approval.
+- Keep the core portable: no AppKit, Vision or CoreText in `MangaCore`, because its tests also run on Linux.
+- Every change to the core comes with tests. Do not call a change finished until CI is green.
+- Do not add external dependencies without asking.
+- No Developer ID and no notarization: ad hoc signing. This rule comes from the selphyC1500print project; ask Michele whether it applies here too.

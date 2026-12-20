@@ -1,58 +1,60 @@
 # MangaTraduci
 
-App per macOS che traduce manga in PDF dall'inglese all'italiano, tutto in locale e gratis, e salva il risultato come CBZ pronto per Komga.
+A macOS app that translates manga PDFs from English into Italian, entirely on your Mac and for free, and saves the result as CBZ files ready for [Komga](https://komga.org).
 
-Per ogni pagina:
+For each page:
 
-1. **PDFKit** disegna la pagina come immagine (2400 px sul lato lungo, regolabile).
-2. **Apple Vision** legge il testo inglese, riga per riga.
-3. Le righe vicine vengono raggruppate in balloon e mandate a **Ollama**, una pagina alla volta, insieme alle battute della pagina precedente per tenere il filo del discorso.
-4. Il testo inglese viene coperto con il colore del fondo del balloon e la traduzione viene scritta al suo posto con CoreText, alla dimensione più grande che ci sta.
-5. Le pagine finiscono in `Titolo [ITA].cbz`, con un `ComicInfo.xml` che dice a Komga che il volume è in italiano e (se vuoi) che si legge da destra a sinistra.
+1. **PDFKit** renders the page as an image (2400 px on the long side, adjustable).
+2. **Apple Vision** reads the English text, line by line.
+3. Nearby lines are grouped into speech balloons and sent to **Ollama** one page at a time, together with the previous page's lines so the dialogue stays consistent.
+4. The English text is covered with the balloon's background colour, and the Italian text is lettered in its place with CoreText at the largest size that fits.
+5. The pages are saved as `Title [ITA].cbz`, with a `ComicInfo.xml` that tells Komga the book is in Italian and, optionally, that it reads right to left.
 
-Nessun dato esce dal Mac.
+No data leaves the Mac.
 
-## Requisiti
+## Requirements
 
-- macOS 14 o successivo su Apple Silicon.
-- [Ollama](https://ollama.com) installato (l'app lo avvia da sola se è spento).
-- Un modello di Ollama. Con 16 GB di RAM il predefinito è `qwen3:8b` (circa 5 GB). Se usi Ollama anche per altro (per esempio la visione per PhotoPrism), evita di tenere caricati due modelli grandi nello stesso momento. L'app può scaricare il modello dal pulsante **Scarica**.
+- macOS 27.3 or later on Apple silicon.
+- [Ollama](https://ollama.com). If it is not running, the app starts it.
+- An Ollama model. The default is `qwen3:8b` (about 5 GB), which suits a Mac with 16 GB of memory. If you also use Ollama for something else, avoid having two large models loaded at the same time. The app can download the model with its **Download** button.
 
-## Compilare
+## Building
+
+Building needs Xcode 27 (macOS 27 SDK).
 
 ```bash
 git clone https://github.com/mik12358/Mangatranslator.git
-cd MangaTraduci
+cd Mangatranslator
 ./scripts/build-app.sh
 open build
 ```
 
-Lo script crea `build/MangaTraduci.app` firmata ad hoc (senza Developer ID): la prima volta aprila con clic destro → **Apri**.
+The script creates `build/MangaTraduci.app`, signed ad hoc (no Developer ID). The first time, open it with Control-click → **Open**.
 
-Per provarla senza creare il bundle: `swift run MangaTraduci`.
+To try it without building the bundle, run `swift run MangaTraduci`.
 
-Ogni push su GitHub compila l'app su macOS, esegue i test e allega lo zip dell'app ai risultati della CI.
+Every push is built on GitHub: CI compiles the app with Xcode 27, runs the tests and attaches a zip of the app to the run.
 
-## Uso
+## Using the app
 
-1. Trascina nella finestra i PDF o le cartelle che li contengono.
-2. Scegli la cartella di destinazione: di solito una cartella della libreria di Komga (anche una condivisione SMB o NFS montata sul Mac). Se non scegli nulla, il CBZ va accanto al PDF.
-3. Premi **Traduci**. A destra vedi l'ultima pagina, originale e tradotta.
-4. In Komga lancia la scansione della libreria.
+1. Drop PDFs, or folders that contain them, onto the window.
+2. Choose the destination folder. Usually this is a folder of your Komga library, which can be an SMB or NFS share mounted on the Mac. If you choose nothing, each CBZ is saved next to its PDF.
+3. Click **Translate**. The right-hand pane shows the last page, original and translated.
+4. In Komga, scan the library.
 
-I volumi già tradotti vengono saltati (puoi cambiare questo comportamento nelle Impostazioni). Il CBZ viene scritto in un file temporaneo e rinominato solo alla fine, quindi un'interruzione non lascia file a metà nella libreria.
+Books that are already translated are skipped; you can change this in Settings. Each CBZ is written to a temporary file and renamed only when it is complete, so an interrupted run never leaves a half-written file in the library.
 
-Nelle Impostazioni (⌘,) puoi cambiare carattere, maiuscolo, risoluzione, qualità JPEG, indirizzo di Ollama e modello.
+In Settings (⌘,) you can change the font, all caps, page size, JPEG quality, the Ollama address and the model.
 
-## Limiti
+## Limitations
 
-- Funziona meglio con balloon dal fondo uniforme (bianco o colore pieno). Il testo sopra il disegno viene coperto solo riga per riga e scritto con un contorno: è leggibile, ma non pulito come un ritocco a mano.
-- Le onomatopee disegnate non vengono riconosciute come testo e restano in inglese.
-- L'OCR di Vision legge bene il lettering maiuscolo dei manga, ma con caratteri molto stilizzati può sbagliare. Il modello è istruito a correggere gli errori evidenti.
-- Una pagina richiede in genere qualche secondo; la parte lenta è la traduzione.
+- It works best on balloons with a plain background (white or a flat colour). Text over artwork is covered line by line and lettered with an outline: it is readable, but not as clean as hand retouching.
+- Hand-drawn sound effects are not recognised as text and stay in English.
+- Vision reads the all-caps lettering of English manga well, but very stylised fonts can produce errors. The model is told to correct obvious OCR mistakes.
+- A page usually takes a few seconds; translation is the slow part.
 
-## Struttura
+## Project layout
 
-- `Sources/MangaCore`: parti portabili (scrittura dei CBZ, raggruppamento delle righe, prompt e lettura della risposta, client di Ollama). Compilano e sono testate anche su Linux.
-- `Sources/MangaTraduci`: l'app (PDFKit, Vision, CoreText, SwiftUI).
-- `Tests/MangaCoreTests`: test del nucleo.
+- `Sources/MangaCore`: portable code (CBZ writer, line grouping, prompt building and parsing, Ollama client). It builds and is tested on Linux too.
+- `Sources/MangaTraduci`: the app (PDFKit, Vision, CoreText, SwiftUI).
+- `Tests/MangaCoreTests`: tests for the core.

@@ -13,9 +13,9 @@ if [ "$status" -ne 0 ]; then
     echo "::error file=${file#"$PWD"/},line=$num::$msg"
   done
   {
-    echo "Errori ($(wc -l < /tmp/ci-errors.txt)):"
+    echo "Errors ($(wc -l < /tmp/ci-errors.txt)):"
     sed "s#$PWD/##" /tmp/ci-errors.txt | head -60
-    echo "--- fine del log ---"
+    echo "--- end of log ---"
     tail -25 /tmp/ci.log
   } | python3 -c "import sys; print('::error title=Log::' + sys.stdin.read().replace('%','%25').replace('\r','').replace('\n','%0A'))"
 fi

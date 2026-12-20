@@ -10,9 +10,9 @@ public enum OllamaError: LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .badResponse:
-            return "Risposta non valida da Ollama."
+            return "Ollama sent an invalid response."
         case let .server(code, message):
-            return "Ollama ha risposto con errore \(code): \(message)"
+            return "Ollama returned error \(code): \(message)"
         }
     }
 }

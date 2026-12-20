@@ -64,7 +64,7 @@ final class AppModel: ObservableObject {
             .filter { !known.contains($0) }
             .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
         jobs.append(contentsOf: fresh.map { Job(url: $0) })
-        if found.isEmpty { message = "Nessun PDF trovato." }
+        if found.isEmpty { message = "No PDF files found." }
     }
 
     func remove(_ id: Job.ID) {
@@ -119,9 +119,9 @@ final class AppModel: ObservableObject {
         defer { isPulling = false }
         do {
             try await OllamaClient(baseURL: settings.ollamaURL).pull(model: model)
-            message = "Modello \(model) scaricato."
+            message = "Model \(model) downloaded."
         } catch {
-            message = "Download di \(model) non riuscito: \(error.localizedDescription)"
+            message = "Could not download \(model): \(error.localizedDescription)"
         }
         await refreshOllama(launchIfNeeded: false)
     }
@@ -150,11 +150,11 @@ final class AppModel: ObservableObject {
         let client = OllamaClient(baseURL: settings.ollamaURL)
         await refreshOllama(launchIfNeeded: true)
         guard case .ready = ollamaState else {
-            message = "Ollama non risponde su \(settings.ollamaURL.absoluteString)."
+            message = "Ollama is not responding at \(settings.ollamaURL.absoluteString)."
             return
         }
         guard isInstalled(settings.model) else {
-            message = "Il modello \(settings.model) non è installato in Ollama: scaricalo prima di iniziare."
+            message = "The model \(settings.model) is not installed in Ollama. Download it before starting."
             return
         }
         let disableThinking = await client.supportsThinking(model: settings.model)

@@ -17,7 +17,7 @@ products.append(.executable(name: "MangaTraduci", targets: ["MangaTraduci"]))
 
 let package = Package(
     name: "MangaTraduci",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS("27.3")],
     products: products,
     targets: targets
 )

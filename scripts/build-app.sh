@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds build/MangaTraduci.app (Apple Silicon) and a zip of it.
-# The app is signed ad hoc: the first time, open it with right click → Open.
+# The app is signed ad hoc: the first time, open it with Control-click → Open.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -25,7 +25,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>${VERSION}</string>
     <key>CFBundleVersion</key><string>${VERSION}</string>
-    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>LSMinimumSystemVersion</key><string>27.3</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
@@ -40,4 +40,4 @@ PLIST
 
 codesign --force --deep --sign - "$APP"
 (cd build && rm -f MangaTraduci.zip && ditto -c -k --keepParent MangaTraduci.app MangaTraduci.zip)
-echo "Pronto: $APP"
+echo "Built $APP"

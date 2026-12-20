@@ -1,51 +1,56 @@
-# Passaggio a Claude Code (20 dicembre 2026)
+# Project state (20 December 2026)
 
-Il progetto è stato scritto in una chat di Claude senza compilatore Swift. Dal 20 dicembre 2026 la CI è verde: l'app compila su macOS 15 e i test del nucleo passano su Linux e su macOS. **L'app non è ancora mai stata eseguita su un volume vero**: il prossimo obiettivo è provarla. La CI trasforma gli errori di compilazione in annotazioni (`scripts/ci-run.sh`), così si leggono anche senza accedere ai log.
+The project was written in a Claude chat that had no Swift compiler. CI is green: the app builds and the core tests pass on Linux and on macOS. **The app has never been run on a real book yet.** Trying it is the next goal.
 
-## Decisioni già prese da Michele
+## Decisions made by Michele
 
-- **Traduzione gratuita e in locale**, con Ollama sul Mac mini M4. Il modello non è incorporato nell'app: Ollama c'è già e gestisce i modelli, e incorporarlo avrebbe significato un'app da diversi GB e due copie del modello in memoria.
-- **Motore tutto nativo Swift**: Apple Vision per l'OCR, cancellazione e lettering fatti a mano. Michele ha scartato manga-image-translator (Python), che dà una qualità migliore ma richiede un ambiente Python di diversi GB. Si può riconsiderare come motore opzionale in futuro, ma solo se Michele lo chiede.
-- **Repository GitHub** `mik12358/Mangatranslator`, creato con identificativi **SHA-256**: `actions/checkout` non lo sa scaricare, quindi la CI clona con `git clone` a mano. Serve un git recente (Ubuntu 24.04 o macOS).
-- **Modello predefinito `qwen3:8b`**, scelto per i 16 GB di RAM.
+- **Free, local translation** with Ollama on the Mac mini M4. The model is not bundled into the app: Ollama is already installed and manages the models, and bundling one would mean an app of several GB and two copies of the model in memory.
+- **All-native Swift engine:** Apple Vision for OCR, with hand-written erasing and lettering. Michele turned down manga-image-translator (Python), which gives better quality but needs a Python environment of several GB. It could come back later as an optional engine, but only if Michele asks for it.
+- **GitHub repository** `mik12358/Mangatranslator`, created with **SHA-256** object IDs. `actions/checkout` cannot fetch it, so CI clones with `git clone` (this needs a recent git: Ubuntu 24.04 or macOS).
+- **Default model `qwen3:8b`**, chosen for the 16 GB of memory.
+- **Minimum system macOS 27.3**; CI builds with Xcode 27.
+- **User interface and documentation in English.**
 
-## Scelte di progetto (proposte da Claude, non discusse in dettaglio)
+## Design choices (proposed by Claude, not discussed in detail)
 
-- Uscita in CBZ con le pagine in JPEG (qualità 0,9, lato lungo 2400 px), file `Titolo [ITA].cbz`.
-- `ComicInfo.xml` con `LanguageISO=it` e, se attivo, `Manga=YesAndRightToLeft`.
-- Il CBZ viene scritto in `.nome.part` e rinominato alla fine. I volumi già tradotti vengono saltati, a meno che non sia attiva l'opzione per sovrascriverli.
-- La traduzione si fa una pagina alla volta, con una risposta JSON `{"1": "..."}`. Al modello vengono passate anche le ultime 10 battute come contesto. Se mancano righe la richiesta viene ripetuta una volta; quello che manca ancora resta in inglese.
-- Per i modelli con capacità `thinking` (letta da `/api/show`) viene inviato `think: false`.
-- Lettering in maiuscolo con il carattere `AvenirNextCondensed-DemiBold`, entrambi modificabili nelle Impostazioni.
-- L'interfaccia è solo in italiano. Per selphyC1500print Michele aveva scelto l'inglese di default con l'opzione dell'italiano: chiedergli se vuole lo stesso qui.
+- Output is CBZ with JPEG pages (quality 0.9, long side 2400 px), named `Title [ITA].cbz`.
+- `ComicInfo.xml` with `LanguageISO=it` and, when enabled, `Manga=YesAndRightToLeft`.
+- The CBZ is written to `.name.part` and renamed at the end. Books that are already translated are skipped unless overwriting is turned on.
+- Translation runs one page at a time, with a JSON reply `{"1": "..."}`. The last 10 lines are passed to the model as context. If lines are missing, the request is repeated once; anything still missing stays in English.
+- Models with the `thinking` capability (read from `/api/show`) are sent `think: false`.
+- The model prompt is in English and asks for Italian output.
+- Lettering is all caps in `AvenirNextCondensed-DemiBold`; both can be changed in Settings.
+- The app is still called MangaTraduci, while the repository is called Mangatranslator. Ask Michele whether he wants to rename the app.
 
-## Come funziona la parte di immagine
+## How the image side works
 
-- `TextBlockGrouper`: unisce due righe quando hanno altezza simile, lo spazio verticale tra loro è inferiore a 0,9 volte l'altezza della riga, e si sovrappongono in orizzontale oppure hanno il centro allineato. Ricompone le parole spezzate con il trattino a fine riga. I blocchi sono ordinati dall'alto in basso e, sulla stessa fascia, da destra a sinistra.
+- `TextBlockGrouper` joins two lines when:
+  - their heights are similar;
+  - the vertical gap between them is less than 0.9 times the line height;
+  - they overlap horizontally or share the same centre.
+
+  It mends words hyphenated at the end of a line. Blocks are sorted from top to bottom and, within the same band, from right to left.
 - `PageEditor`:
-  1. Prende il colore di fondo come mediana dei pixel sul bordo del riquadro del testo. Il fondo è considerato "uniforme" se almeno l'80% di quei pixel è entro ±48 da quel colore.
-  2. Se il fondo è uniforme, cancella con un rettangolo arrotondato su tutto il blocco; altrimenti solo riga per riga, e poi scrive il testo con un contorno.
-  3. Allarga lo spazio disponibile cercando righe e colonne libere attorno al testo, e ne usa metà.
-  4. Sceglie la dimensione del carattere con una ricerca binaria tra 0,45 e 1,25 volte l'altezza della riga originale.
+  1. Takes the background colour as the median of the pixels on the border of the text box. The background counts as "plain" if at least 80% of those pixels are within ±48 of that colour.
+  2. On a plain background it erases the whole block with a rounded rectangle; otherwise it erases line by line and letters the text with an outline.
+  3. Widens the available space by looking for free rows and columns around the text, and uses half of the space it finds.
+  4. Chooses the font size with a binary search between 0.45 and 1.25 times the original line height.
 
-## Punti da verificare per primi
+## Still to verify
 
-1. ~~Compilazione, `@main`, CI Linux~~: risolti, CI verde.
-4. **`PDFRasterizer`.** Si suppone che `PDFPage.draw(with:to:)` applichi da solo la rotazione e l'origine del box. Va provato con un PDF che ha pagine ruotate.
-5. **`PageEditor`.** Si suppone che la riga 0 della memoria del bitmap sia la riga in alto dell'immagine. Se le cancellazioni finiscono nel posto sbagliato, ribaltato in verticale, il problema è qui.
-6. **Trascinamento.** Verificare che `dropDestination(for: URL.self)` funzioni dal Finder con file e cartelle.
-7. **Qualità su un volume vero.** Le soglie di raggruppamento e di cancellazione, la dimensione del testo e la qualità della traduzione di `qwen3:8b` vanno tarate sui PDF di Michele.
-8. **Tempi.** Misurare quanto ci vuole a pagina sul Mac mini M4.
+1. **`PDFRasterizer`.** It assumes that `PDFPage.draw(with:to:)` applies the page rotation and the box origin itself. Test it with a PDF that has rotated pages.
+2. **`PageEditor`.** It assumes that row 0 of the bitmap's memory is the top row of the image. If erasures land in the wrong place (flipped vertically), the problem is here.
+3. **Drag and drop.** Check that `dropDestination(for: URL.self)` works for files and folders dropped from the Finder.
+4. **Quality on a real book.** The grouping and erasing thresholds, the text size and the translation quality of `qwen3:8b` need tuning on Michele's PDFs.
+5. **Speed.** Measure the time per page on the Mac mini M4.
 
-## Prossimi passi proposti
+## Proposed next steps
 
-1. ~~Creare il repo e portare la CI al verde~~: fatto.
-2. Provare su un volume e correggere i problemi visibili.
-3. Pubblicare la release 0.0.1 su GitHub, con lo zip della `.app` dalla CI.
-4. Idee da discutere con Michele, senza farle prima che le approvi:
-   - un glossario di nomi e termini per serie;
-   - ripresa di un volume interrotto senza ricominciare da capo;
-   - saltare le pagine senza testo senza chiamare il modello;
-   - icona dell'app;
-   - interfaccia in inglese con l'opzione dell'italiano;
-   - uscita anche in PDF.
+1. Try the app on a book and fix the visible problems.
+2. Publish release 0.0.1 on GitHub, with the app zip from CI.
+3. Ideas to discuss with Michele, not to build before he approves them:
+   - a glossary of names and terms per series;
+   - resuming an interrupted book without starting over;
+   - skipping pages with no text without calling the model;
+   - an app icon;
+   - PDF output as well.

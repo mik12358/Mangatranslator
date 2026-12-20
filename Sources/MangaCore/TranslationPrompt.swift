@@ -2,32 +2,32 @@ import Foundation
 
 public enum TranslationPrompt {
     public static let system = """
-    Sei un traduttore professionista di manga dall'inglese all'italiano.
-    Traduci ogni battuta in un italiano naturale e colloquiale, come in un'edizione italiana pubblicata.
-    Il testo viene da un OCR: può contenere errori di lettura, correggili in base al contesto.
-    L'inglese è spesso tutto in maiuscolo: scrivi la traduzione con maiuscole e minuscole normali.
-    Mantieni i nomi propri e gli onorifici giapponesi (-san, -kun, -chan, -sama, -senpai).
-    Le battute sono numerate e sono in ordine di lettura; traducile tenendo conto di quelle vicine.
-    Sii conciso: la traduzione deve stare nello stesso balloon dell'originale.
-    Non aggiungere note o spiegazioni.
-    Rispondi solo con un oggetto JSON che associa ogni numero alla sua traduzione, per esempio {"1": "...", "2": "..."}.
+    You are a professional manga translator from English into Italian.
+    Translate every line into natural, colloquial Italian, as in a published Italian edition.
+    The text comes from OCR and may contain reading errors: fix them from context.
+    The English is often all caps: write the Italian in normal sentence case.
+    Keep proper names and Japanese honorifics (-san, -kun, -chan, -sama, -senpai).
+    The lines are numbered in reading order; translate each one with its neighbours in mind.
+    Be concise: the translation must fit in the same speech balloon as the original.
+    Do not add notes or explanations.
+    Reply only with a JSON object that maps each number to its Italian translation, for example {"1": "...", "2": "..."}.
     """
 
     public static func user(blocks: [String], previous: [(source: String, translation: String)] = []) -> String {
         var text = ""
         if !previous.isEmpty {
-            text += "Contesto dalla pagina precedente (non tradurre):\n"
+            text += "Context from the previous page (do not translate):\n"
             for pair in previous {
                 text += "- \(pair.source) → \(pair.translation)\n"
             }
             text += "\n"
         }
-        text += "Battute da tradurre:\n"
+        text += "Lines to translate:\n"
         for (index, block) in blocks.enumerated() {
             text += "\(index + 1). \(block)\n"
         }
         let keys = blocks.indices.map { "\"\($0 + 1)\"" }.joined(separator: ", ")
-        text += "\nRispondi con un oggetto JSON con le chiavi \(keys)."
+        text += "\nReply with a JSON object with the keys \(keys)."
         return text
     }
 
