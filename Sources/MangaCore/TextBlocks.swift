@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// One line of text found by OCR. `rect` is in image pixels, origin top-left.
 public struct TextLine: Equatable {
