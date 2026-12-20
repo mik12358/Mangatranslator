@@ -33,7 +33,7 @@ The minimum system is **macOS 27.3**, set in `Package.swift` (`.macOS("27.3")`) 
 CI (`.github/workflows/ci.yml`):
 
 - **Linux:** builds and tests the core in the `swift:6.0-noble` container.
-- **macOS:** builds everything on the `xcode-27` runner. It runs the tests only if the runner has macOS 27.3 or later, and builds the `.app`.
+- **macOS:** builds everything on the `xcode-27` runner with the newest released Xcode it has (Xcode 27.3, SDK 27.3, as of December 2026) and builds the `.app`. It runs the tests only if the runner itself has macOS 27.3 or later. In December 2026 the runner has macOS 27.0.1, so on macOS the tests are skipped with a warning, and the core is tested only on Linux.
 
 ## Things to know
 
