@@ -1,0 +1,82 @@
+import AppKit
+import CoreGraphics
+import ImageIO
+import MangaCore
+import PDFKit
+import UniformTypeIdentifiers
+import Vision
+
+enum ImagingError: LocalizedError {
+    case cannotOpenPDF
+    case cannotEncode
+
+    var errorDescription: String? {
+        switch self {
+        case .cannotOpenPDF: return "Impossibile aprire il PDF."
+        case .cannotEncode: return "Impossibile salvare la pagina in JPEG."
+        }
+    }
+}
+
+enum PDFRasterizer {
+    /// Renders a page to a bitmap whose long side is `longSide` pixels.
+    /// PDFPage.draw(with:to:) applies the page rotation and box origin itself.
+    static func render(_ page: PDFPage, longSide: CGFloat) -> CGImage? {
+        let box = page.bounds(for: .cropBox)
+        let rotated = abs(page.rotation) % 180 == 90
+        let size = rotated ? CGSize(width: box.height, height: box.width) : box.size
+        guard size.width > 1, size.height > 1 else { return nil }
+        let scale = longSide / max(size.width, size.height)
+        let width = Int((size.width * scale).rounded())
+        let height = Int((size.height * scale).rounded())
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                      bytesPerRow: 0, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else {
+            return nil
+        }
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.interpolationQuality = .high
+        context.scaleBy(x: scale, y: scale)
+        page.draw(with: .cropBox, to: context)
+        return context.makeImage()
+    }
+}
+
+enum TextRecognizer {
+    /// English OCR with Apple Vision; rects in pixels, origin top-left.
+    static func recognize(_ image: CGImage) throws -> [TextLine] {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.recognitionLanguages = ["en-US"]
+        request.usesLanguageCorrection = true
+        request.minimumTextHeight = 0.006
+        let handler = VNImageRequestHandler(cgImage: image, options: [:])
+        try handler.perform([request])
+
+        let width = CGFloat(image.width)
+        let height = CGFloat(image.height)
+        return (request.results ?? []).compactMap { observation in
+            guard let candidate = observation.topCandidates(1).first else { return nil }
+            let box = observation.boundingBox
+            let rect = CGRect(x: box.minX * width, y: (1 - box.maxY) * height,
+                              width: box.width * width, height: box.height * height)
+            return TextLine(text: candidate.string, rect: rect, confidence: Double(candidate.confidence))
+        }
+    }
+}
+
+enum ImageEncoding {
+    static func jpeg(_ image: CGImage, quality: Double) throws -> Data {
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(
+            data as CFMutableData, UTType.jpeg.identifier as CFString, 1, nil) else {
+            throw ImagingError.cannotEncode
+        }
+        let options = [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary
+        CGImageDestinationAddImage(destination, image, options)
+        guard CGImageDestinationFinalize(destination) else { throw ImagingError.cannotEncode }
+        return data as Data
+    }
+}

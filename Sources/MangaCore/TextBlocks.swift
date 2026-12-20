@@ -1,0 +1,105 @@
+import Foundation
+
+/// One line of text found by OCR. `rect` is in image pixels, origin top-left.
+public struct TextLine: Equatable {
+    public var text: String
+    public var rect: CGRect
+    public var confidence: Double
+
+    public init(text: String, rect: CGRect, confidence: Double = 1) {
+        self.text = text
+        self.rect = rect
+        self.confidence = confidence
+    }
+}
+
+/// Lines that belong together (usually one speech balloon).
+public struct TextBlock: Equatable {
+    public var lines: [TextLine]
+    public var rect: CGRect
+    public var text: String
+    /// Average height of the OCR lines, a proxy for the original lettering size.
+    public var lineHeight: CGFloat
+}
+
+public enum TextBlockGrouper {
+    /// Groups OCR lines into blocks: lines stacked close together, with
+    /// similar height and overlapping horizontally, are one balloon.
+    public static func group(_ input: [TextLine], minConfidence: Double = 0.3) -> [TextBlock] {
+        let lines = input.filter { line in
+            line.confidence >= minConfidence
+                && line.rect.width > 0 && line.rect.height > 0
+                && line.text.contains(where: { $0.isLetter })
+        }
+        guard !lines.isEmpty else { return [] }
+
+        var parent = Array(lines.indices)
+        func find(_ i: Int) -> Int {
+            var i = i
+            while parent[i] != i {
+                parent[i] = parent[parent[i]]
+                i = parent[i]
+            }
+            return i
+        }
+        func union(_ a: Int, _ b: Int) {
+            let ra = find(a), rb = find(b)
+            if ra != rb { parent[rb] = ra }
+        }
+
+        for i in lines.indices {
+            for j in lines.indices where j > i {
+                if belongTogether(lines[i].rect, lines[j].rect) { union(i, j) }
+            }
+        }
+
+        var groups: [Int: [TextLine]] = [:]
+        for i in lines.indices { groups[find(i), default: []].append(lines[i]) }
+
+        let blocks = groups.values.map { members -> TextBlock in
+            let sorted = members.sorted { $0.rect.minY < $1.rect.minY }
+            let rect = sorted.dropFirst().reduce(sorted[0].rect) { $0.union($1.rect) }
+            let height = sorted.map(\.rect.height).reduce(0, +) / CGFloat(sorted.count)
+            return TextBlock(lines: sorted, rect: rect, text: joinLines(sorted.map(\.text)), lineHeight: height)
+        }
+        // Top to bottom; on the same band, right to left (manga reading order).
+        return blocks.sorted { a, b in
+            let band = min(a.lineHeight, b.lineHeight) * 2
+            if abs(a.rect.minY - b.rect.minY) > band { return a.rect.minY < b.rect.minY }
+            return a.rect.maxX > b.rect.maxX
+        }
+    }
+
+    static func belongTogether(_ a: CGRect, _ b: CGRect) -> Bool {
+        let ha = a.height, hb = b.height
+        guard max(ha, hb) / min(ha, hb) < 1.8 else { return false }
+        let avg = (ha + hb) / 2
+        let (upper, lower) = a.minY <= b.minY ? (a, b) : (b, a)
+        let gap = lower.minY - upper.maxY
+        guard gap < avg * 0.9, gap > -avg * 0.6 else { return false }
+        let overlap = min(a.maxX, b.maxX) - max(a.minX, b.minX)
+        if overlap > 0.2 * min(a.width, b.width) { return true }
+        // Centred lettering: short and long lines share the same centre.
+        return abs(a.midX - b.midX) < 0.25 * max(a.width, b.width)
+    }
+
+    /// Joins OCR lines into one sentence, mending words split with a hyphen.
+    public static func joinLines(_ texts: [String]) -> String {
+        var result = ""
+        for raw in texts {
+            let text = raw.trimmingCharacters(in: .whitespaces)
+            guard !text.isEmpty else { continue }
+            if result.isEmpty {
+                result = text
+            } else if result.hasSuffix("-"),
+                      let before = result.dropLast().last, before.isLetter,
+                      let first = text.first, first.isLetter {
+                result.removeLast()
+                result += text
+            } else {
+                result += " " + text
+            }
+        }
+        return result
+    }
+}
