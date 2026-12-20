@@ -93,6 +93,18 @@ Agreed on 20 December 2026 and implemented the same evening, in pre-release 0.0.
 3. ✅ Pre-release **0.0.1-beta.1** published by the release workflow.
 4. After Michele's test and the fixes, publish release **0.0.1**.
 
+## Next stint ⬜
+
+Requested by Michele on 20 December 2026, to do in the next work session.
+
+1. **Model download progress.** When a model is downloaded from the app (the **Download** button), show how far it has got, instead of the current spinner:
+   - a progress bar with the percentage;
+   - downloaded and total size (for example "3.1 of 7.2 GB");
+   - the current step reported by Ollama ("pulling manifest", "downloading", "verifying sha256 digest"…);
+   - a **Cancel** button.
+
+   **How:** `/api/pull` with `"stream": true`, which sends one JSON line per update with `status`, `total` and `completed`. Large models are downloaded in several layers, so the bar should add up all layers. The stream parsing goes in `MangaCore` (`OllamaClient`), with tests; the app shows the progress in the Ollama panel and logs start, end and errors.
+
 ## Later ideas (not scheduled; each needs Michele's approval)
 
 - A **TranslateGemma** engine that translates one balloon at a time with its fixed prompt. It is worth doing only if the M4 comparison shows a clear gain.
