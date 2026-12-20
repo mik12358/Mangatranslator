@@ -15,6 +15,9 @@ public enum TranslationPrompt {
         }
         lines += [
             "Keep proper names and Japanese honorifics (-san, -kun, -chan, -sama, -senpai).",
+            "Sounds are not words: leave grunts, sighs, laughs, gasps and sound effects "
+                + "(for example \"AUHH...\", \"UGH!\", \"HMM\", \"HA HA\") exactly as they are, "
+                + "or use the usual \(target.name) spelling of the same sound. Never invent a word for them.",
             "The lines are numbered in reading order; translate each one with its neighbours in mind.",
             "Be concise: the translation must fit in the same speech balloon as the original.",
             "Do not add notes or explanations.",

@@ -334,3 +334,79 @@ final class OllamaEndpointTests: XCTestCase {
         XCTAssertEqual(OllamaClient.launchdServices(fromLaunchctlList: output), ["com.ollama.server"])
     }
 }
+
+final class InterjectionTests: XCTestCase {
+    func testSoundsAreRecognised() {
+        for text in ["AUHH...", "HMM...", "UGH!", "HA HA HA", "HAHAHA!", "AAAHHH!!", "Huh?!", "Ngh...", "TSK",
+                     "GAH!", "Hehehe", "AH... AH...", "OOF", "...WHA?"] {
+            XCTAssertTrue(Interjection.isSoundOnly(text), text)
+        }
+    }
+
+    func testWordsAreNot() {
+        for text in ["NO!", "OH NO!", "OF COURSE", "HI!", "HE...", "WAIT!", "I SEE...", "AH, I GET IT",
+                     "WHAT?!", "UNBELIEVABLE", "HEY", "OK", "ARE YOU OKAY?", "GAS"] {
+            XCTAssertFalse(Interjection.isSoundOnly(text), text)
+        }
+    }
+
+    func testOnlyEnglishIsChecked() {
+        XCTAssertFalse(Interjection.isSoundOnly("AUHH...", sourceCode: "fr"))
+        XCTAssertTrue(Interjection.isSoundOnly("AUHH...", sourceCode: "en"))
+    }
+
+    func testPromptMentionsSounds() {
+        XCTAssertTrue(TranslationPrompt.system.contains("Sounds are not words"))
+    }
+}
+
+final class PullProgressTests: XCTestCase {
+    func testAddsUpLayers() {
+        var progress = PullProgress()
+        XCTAssertNil(progress.fraction)
+        progress.apply(line: #"{"status":"pulling manifest"}"#)
+        XCTAssertEqual(progress.status, "pulling manifest")
+        progress.apply(line: #"{"status":"pulling aaa","digest":"sha256:aaa","total":3000000000,"completed":1000000000}"#)
+        progress.apply(line: #"{"status":"pulling bbb","digest":"sha256:bbb","total":1000000000,"completed":0}"#)
+        XCTAssertEqual(progress.totalBytes, 4_000_000_000)
+        XCTAssertEqual(progress.fraction ?? 0, 0.25, accuracy: 0.0001)
+        progress.apply(line: #"{"status":"pulling aaa","digest":"sha256:aaa","total":3000000000,"completed":500}"#)
+        XCTAssertEqual(progress.completedBytes, 1_000_000_000, "progress never goes back")
+        progress.apply(line: #"{"status":"pulling bbb","digest":"sha256:bbb","total":1000000000,"completed":1000000000}"#)
+        progress.apply(line: #"{"status":"verifying sha256 digest"}"#)
+        XCTAssertFalse(progress.isFinished)
+        progress.apply(line: #"{"status":"success"}"#)
+        XCTAssertTrue(progress.isFinished)
+        XCTAssertNil(progress.error)
+    }
+
+    func testErrorsAndNoise() {
+        var progress = PullProgress()
+        XCTAssertFalse(progress.apply(line: "not json"))
+        XCTAssertFalse(progress.apply(line: "   "))
+        XCTAssertTrue(progress.apply(line: #"{"error":"pull model manifest: file does not exist"}"#))
+        XCTAssertEqual(progress.error, "pull model manifest: file does not exist")
+    }
+
+    func testSizeText() {
+        XCTAssertEqual(PullProgress.sizeText(completed: 3_100_000_000, total: 7_200_000_000), "3.1 of 7.2 GB")
+        XCTAssertEqual(PullProgress.sizeText(completed: 120_000_000, total: 500_000_000), "120 of 500 MB")
+    }
+}
+
+final class SystemStatsTests: XCTestCase {
+    func testMemoryUsed() {
+        XCTAssertEqual(SystemStats.memoryUsed(internalPages: 100, purgeablePages: 20, wiredPages: 30,
+                                              compressedPages: 10, pageSize: 16384), 120 * 16384)
+        XCTAssertEqual(SystemStats.memoryUsed(internalPages: 5, purgeablePages: 20, wiredPages: 0,
+                                              compressedPages: 0, pageSize: 4096), 0)
+    }
+
+    func testCPUUsage() {
+        let a = SystemStats.CPUTicks(user: 100, system: 50, idle: 850, nice: 0)
+        let b = SystemStats.CPUTicks(user: 160, system: 70, idle: 870, nice: 0)
+        XCTAssertEqual(SystemStats.cpuUsage(from: a, to: b) ?? -1, 0.8, accuracy: 0.0001)
+        XCTAssertNil(SystemStats.cpuUsage(from: b, to: a))
+        XCTAssertNil(SystemStats.cpuUsage(from: a, to: a))
+    }
+}

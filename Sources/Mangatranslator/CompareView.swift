@@ -136,7 +136,7 @@ struct CompareView: View {
                     Text(result.model).bold()
                     Text(String(format: "%.1f s", result.seconds)).foregroundStyle(.secondary)
                     if result.missing > 0 {
-                        Text("\(result.missing) left in English").foregroundStyle(.orange)
+                        Text("\(result.missing) untranslated").foregroundStyle(.orange)
                     }
                     Spacer()
                     if OllamaClient.sameModel(result.model, defaultModel) {

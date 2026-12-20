@@ -130,17 +130,16 @@ final class CompareModel: ObservableObject {
             status = "Translating with \(model)… (the first request also loads the model)"
             let start = Date()
             do {
-                let translation = try await processor.translate(sources, context: [], model: model)
+                let translation = try await processor.translatePage(blocks, context: [], model: model)
                 let seconds = Date().timeIntervalSince(start)
-                let texts = translation.texts
                 let lettered = await Task.detached(operation: {
-                    processor.letter(image, blocks: blocks, texts: texts)
+                    processor.letter(image, blocks: blocks, translation: translation)
                 }).value
                 let result = Result(model: model, image: lettered, texts: translation.texts,
                                     missing: translation.missing, seconds: seconds)
                 if index == 0 { resultA = result } else { resultB = result }
                 app.log.add(.info, "\(model): \(String(format: "%.1f", seconds)) s, "
-                            + "\(translation.missing) balloons left in English.")
+                            + "\(translation.missing) balloons left untranslated, \(translation.sounds) sounds left as they are.")
             } catch {
                 status = Task.isCancelled ? "Stopped." : "\(model) failed: \(error.localizedDescription)"
                 app.log.add(.error, "Comparison with \(model) failed: \(error.localizedDescription)")

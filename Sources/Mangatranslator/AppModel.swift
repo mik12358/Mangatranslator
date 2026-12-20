@@ -60,11 +60,42 @@ final class AppModel: ObservableObject {
         var totalTimeLeft: TimeInterval? { estimator.remaining(pages: pagesPlanned - pagesDone) }
     }
 
+    /// A translated page kept for review: the JPEG saved in the CBZ, a
+    /// thumbnail and the balloons. The original is rendered again from the
+    /// PDF when shown, to keep memory low.
+    struct ReviewPage: Identifiable {
+        let id = UUID()
+        let ordinal: Int
+        let pageNumber: Int
+        let jpeg: Data
+        let thumbnail: CGImage?
+        let imageSize: CGSize
+        let balloons: [BalloonInfo]
+        let seconds: TimeInterval
+    }
+
+    struct ReviewBook: Identifiable {
+        let id: Job.ID
+        let title: String
+        let pdf: URL
+        let scopeLabel: String
+        let model: String
+        var pages: [ReviewPage] = []
+    }
+
+    /// Pages kept for review across all books; older books are dropped first.
+    static let reviewPageLimit = 400
+
     @Published var jobs: [Job] = []
+    @Published var reviewBooks: [ReviewBook] = []
+    @Published var reviewBookID: Job.ID?
+    @Published var reviewPageIndex = 0
+    /// Jump to each new page while translating; turned off when browsing.
+    @Published var followProgress = true
+    @Published var pullProgress: PullProgress?
     @Published var selection = Set<Job.ID>()
     @Published var isRunning = false
     @Published var progress: RunProgress?
-    @Published var lastPage: PageResult?
 
     @Published var ollamaState: OllamaState = .unknown
     @Published var ollamaMessage: String?
@@ -76,6 +107,7 @@ final class AppModel: ObservableObject {
     @Published var runningModels: [RunningModel] = []
     @Published var isPulling = false
 
+    private var pullTask: Task<Void, Never>?
     let log: ActivityLog
     /// Source languages Apple Vision can read on this Mac.
     let sourceLanguages: [Language]
@@ -245,18 +277,103 @@ final class AppModel: ObservableObject {
         installedModels.contains { OllamaClient.sameModel($0, model) }
     }
 
-    func pull(_ model: String) async {
+    func pull(_ model: String) {
         guard !isPulling else { return }
         isPulling = true
-        defer { isPulling = false }
+        pullProgress = PullProgress()
+        let client = self.client
+        pullTask = Task { [weak self] in
+            await self?.runPull(model, client: client)
+        }
+    }
+
+    func cancelPull() {
+        pullTask?.cancel()
+    }
+
+    private func runPull(_ model: String, client: OllamaClient) async {
+        defer {
+            isPulling = false
+            pullProgress = nil
+            pullTask = nil
+        }
         log.add(.info, "Downloading \(model)…")
+        let start = Date()
         do {
-            try await client.pull(model: model)
-            log.add(.info, "Downloaded \(model).")
+            let final = try await ModelPuller.pull(model, from: client.baseURL) { [weak self] progress in
+                self?.pullProgress = progress
+            }
+            if let error = final.error { throw OllamaError.server(0, error) }
+            let size = final.totalBytes > 0 ? " (\(ByteCountFormatter.string(fromByteCount: final.totalBytes, countStyle: .file)))" : ""
+            log.add(.info, "Downloaded \(model)\(size) in \(ProgressEstimator.format(Date().timeIntervalSince(start))).")
+        } catch is CancellationError {
+            log.add(.warning, "Download of \(model) cancelled. Ollama keeps the parts already downloaded and resumes next time.")
+        } catch let error as URLError where error.code == .cancelled {
+            log.add(.warning, "Download of \(model) cancelled. Ollama keeps the parts already downloaded and resumes next time.")
         } catch {
             log.add(.error, "Could not download \(model): \(error.localizedDescription)")
         }
         await refreshStatus()
+    }
+
+    // MARK: - Review
+
+    var reviewBook: ReviewBook? {
+        reviewBooks.first { $0.id == reviewBookID } ?? reviewBooks.last
+    }
+
+    var reviewPage: ReviewPage? {
+        guard let book = reviewBook, !book.pages.isEmpty else { return nil }
+        return book.pages[min(max(0, reviewPageIndex), book.pages.count - 1)]
+    }
+
+    func showReview(of id: Job.ID) {
+        guard reviewBooks.contains(where: { $0.id == id }) else { return }
+        reviewBookID = id
+        reviewPageIndex = 0
+        followProgress = false
+    }
+
+    func showPage(_ index: Int) {
+        guard let book = reviewBook, !book.pages.isEmpty else { return }
+        reviewBookID = book.id
+        reviewPageIndex = min(max(0, index), book.pages.count - 1)
+        followProgress = isRunning && reviewPageIndex == book.pages.count - 1 && followProgress
+    }
+
+    func stepPage(_ delta: Int) {
+        followProgress = false
+        showPage(reviewPageIndex + delta)
+    }
+
+    func hasReview(_ id: Job.ID) -> Bool {
+        reviewBooks.contains { $0.id == id && !$0.pages.isEmpty }
+    }
+
+    private func beginReview(for job: Job, model: String) {
+        reviewBooks.removeAll { $0.id == job.id }
+        reviewBooks.append(ReviewBook(id: job.id, title: job.title, pdf: job.url,
+                                      scopeLabel: job.scope.label, model: model))
+        if followProgress {
+            reviewBookID = job.id
+            reviewPageIndex = 0
+        }
+    }
+
+    private func addReviewPage(_ result: PageResult, for id: Job.ID) {
+        guard let index = reviewBooks.firstIndex(where: { $0.id == id }) else { return }
+        reviewBooks[index].pages.append(ReviewPage(
+            ordinal: result.ordinal, pageNumber: result.pageNumber, jpeg: result.jpeg,
+            thumbnail: result.thumbnail, imageSize: result.imageSize,
+            balloons: result.balloons, seconds: result.seconds))
+        // Keep memory bounded: drop whole books, oldest first.
+        while reviewBooks.reduce(0, { $0 + $1.pages.count }) > Self.reviewPageLimit, reviewBooks.count > 1 {
+            let dropped = reviewBooks.removeFirst()
+            if reviewBookID == dropped.id { reviewBookID = nil }
+        }
+        if followProgress, reviewBookID == id {
+            reviewPageIndex = reviewBooks.first(where: { $0.id == id }).map { $0.pages.count - 1 } ?? 0
+        }
     }
 
     // MARK: - Translating
@@ -331,6 +448,7 @@ final class AppModel: ObservableObject {
                 continue
             }
             setStatus(job.id, .running)
+            beginReview(for: job, model: settings.model)
             log.beginFile(title: job.title)
             do {
                 let id = job.id
@@ -375,7 +493,7 @@ final class AppModel: ObservableObject {
             progress?.estimator.record(result.seconds)
             progress?.pagesDone += 1
             progress?.bookPagesDone += 1
-            lastPage = result
+            addReviewPage(result, for: id)
         case let .log(level, message):
             log.add(level, message)
         }

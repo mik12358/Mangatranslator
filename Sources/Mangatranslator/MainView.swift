@@ -97,13 +97,34 @@ struct OllamaPanel: View {
                         ForEach(choices, id: \.self) { Text($0).tag($0) }
                     }
                     .disabled(model.isRunning)
-                    if case .ready = model.ollamaState, !model.isInstalled(modelName) {
-                        if model.isPulling {
-                            ProgressView().controlSize(.small)
-                            Text("Downloading…").foregroundStyle(.secondary)
-                        } else {
-                            Button("Download") { Task { await model.pull(modelName) } }
+                    if case .ready = model.ollamaState, !model.isInstalled(modelName), !model.isPulling {
+                        Button("Download") { model.pull(modelName) }
+                    }
+                }
+                if model.isPulling, let pull = model.pullProgress {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack {
+                            if let fraction = pull.fraction {
+                                ProgressView(value: fraction)
+                                Text("\(Int((fraction * 100).rounded()))%").monospacedDigit()
+                            } else {
+                                ProgressView().progressViewStyle(.linear)
+                            }
+                            Button("Cancel") { model.cancelPull() }
+                                .controlSize(.small)
                         }
+                        HStack {
+                            Text(pull.status.isEmpty ? "Starting download…" : pull.status.capitalizedFirst)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer()
+                            if pull.totalBytes > 0 {
+                                Text(PullProgress.sizeText(completed: pull.completedBytes, total: pull.totalBytes))
+                                    .monospacedDigit()
+                            }
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     }
                 }
                 if !model.runningModels.isEmpty {
@@ -340,6 +361,11 @@ struct JobRow: View {
                 Spacer()
                 Text(statusText)
                     .foregroundStyle(job.status == .running ? Color.accentColor : .secondary)
+                if model.hasReview(job.id) {
+                    Button("Review") { model.showReview(of: job.id) }
+                        .buttonStyle(.borderless)
+                        .help("Browse the translated pages in the preview")
+                }
                 if case let .done(url) = job.status {
                     Button {
                         NSWorkspace.shared.activateFileViewerSelecting([url])
@@ -596,5 +622,13 @@ struct ActivityPanel: View {
         case .warning: return .orange
         case .error: return .red
         }
+    }
+}
+
+extension String {
+    /// "pulling manifest" → "Pulling manifest"
+    var capitalizedFirst: String {
+        guard let first else { return self }
+        return first.uppercased() + dropFirst()
     }
 }

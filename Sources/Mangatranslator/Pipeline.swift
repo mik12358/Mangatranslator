@@ -19,6 +19,7 @@ enum SettingsKey {
     static let autoStartOllama = "autoStartOllama"
     static let sourceLanguage = "sourceLanguage"
     static let targetLanguage = "targetLanguage"
+    static let keepSounds = "keepSounds"
 
     static let defaultModel = "gemma4:12b-it-qat"
 
@@ -36,7 +37,8 @@ enum SettingsKey {
         samplesFolder: "",
         autoStartOllama: true,
         sourceLanguage: "en",
-        targetLanguage: "it"
+        targetLanguage: "it",
+        keepSounds: true
     ]
 }
 
@@ -53,6 +55,8 @@ struct PipelineSettings {
     var samplesFolder: URL
     var source: Language
     var target: Language
+    /// Leave balloons that hold only a sound (grunts, sighs, laughs) untouched.
+    var keepSounds: Bool
 
     /// Vision codes for the source language, among those this Mac can read.
     var recognitionLanguages: [String] {
@@ -87,7 +91,8 @@ struct PipelineSettings {
             outputFolder: folder.isEmpty ? nil : URL(fileURLWithPath: folder, isDirectory: true),
             samplesFolder: samples.isEmpty ? defaultSamplesFolder : URL(fileURLWithPath: samples, isDirectory: true),
             source: source,
-            target: target
+            target: target,
+            keepSounds: defaults.bool(forKey: SettingsKey.keepSounds)
         )
     }
 
@@ -105,12 +110,20 @@ struct PipelineSettings {
 
 /// One balloon as found and translated, for the preview inspector.
 struct BalloonInfo: Identifiable {
+    enum Kind {
+        case translated
+        /// Only a sound (grunt, sigh, laugh): left as it was.
+        case sound
+        /// The model gave no translation: left as it was.
+        case untranslated
+    }
+
     let id = UUID()
-    /// Pixels, origin top-left.
+    /// Pixels of the full-size page, origin top-left.
     let rect: CGRect
     let source: String
     let translation: String
-    let keptInEnglish: Bool
+    let kind: Kind
 }
 
 struct PageResult {
@@ -120,8 +133,11 @@ struct PageResult {
     /// Page number in the PDF (1-based).
     let pageNumber: Int
     let seconds: TimeInterval
-    let original: CGImage
-    let translated: CGImage
+    /// The translated page as saved in the CBZ.
+    let jpeg: Data
+    let thumbnail: CGImage?
+    /// Size in pixels of the full-size page; balloon rects refer to it.
+    let imageSize: CGSize
     let balloons: [BalloonInfo]
 }
 
@@ -148,6 +164,16 @@ final class PageProcessor: @unchecked Sendable {
         let texts: [String]
         let missing: Int
         let attempts: Int
+    }
+
+    /// The whole page: what each balloon becomes.
+    struct PageTranslation {
+        let texts: [String]
+        let kinds: [BalloonInfo.Kind]
+        let attempts: Int
+
+        var missing: Int { kinds.filter { $0 == .untranslated }.count }
+        var sounds: Int { kinds.filter { $0 == .sound }.count }
     }
 
     let settings: PipelineSettings
@@ -198,15 +224,42 @@ final class PageProcessor: @unchecked Sendable {
         return Translation(texts: zip(best, sources).map { $0 ?? $1 }, missing: missing, attempts: attempts)
     }
 
-    func letter(_ image: CGImage, blocks: [TextBlock], texts: [String]) -> CGImage {
-        guard let editor = PageEditor(image: image, style: settings.style),
-              let edited = editor.apply(blocks: blocks, translations: texts) else { return image }
+    /// Leaves sounds out (when enabled), translates the rest, and marks
+    /// what the model did not translate.
+    func translatePage(_ blocks: [TextBlock], context: [(source: String, translation: String)],
+                       model: String) async throws -> PageTranslation {
+        let sources = blocks.map(\.text)
+        let isSound = sources.map { settings.keepSounds && Interjection.isSoundOnly($0, sourceCode: settings.source.code) }
+        let wanted = sources.indices.filter { !isSound[$0] }
+        var texts = sources
+        var kinds = isSound.map { $0 ? BalloonInfo.Kind.sound : .translated }
+        var attempts = 0
+        if !wanted.isEmpty {
+            let translation = try await translate(wanted.map { sources[$0] }, context: context, model: model)
+            attempts = translation.attempts
+            for (offset, index) in wanted.enumerated() {
+                texts[index] = translation.texts[offset]
+                if translation.texts[offset] == sources[index] { kinds[index] = .untranslated }
+            }
+        }
+        return PageTranslation(texts: texts, kinds: kinds, attempts: attempts)
+    }
+
+    /// Letters only the translated balloons; sounds and untranslated
+    /// balloons keep their original lettering.
+    func letter(_ image: CGImage, blocks: [TextBlock], translation: PageTranslation) -> CGImage {
+        let chosen = blocks.indices.filter { translation.kinds[$0] == .translated }
+        guard !chosen.isEmpty,
+              let editor = PageEditor(image: image, style: settings.style),
+              let edited = editor.apply(blocks: chosen.map { blocks[$0] },
+                                        translations: chosen.map { translation.texts[$0] }) else { return image }
         return edited
     }
 
-    static func balloons(_ blocks: [TextBlock], _ translation: Translation) -> [BalloonInfo] {
-        zip(blocks, translation.texts).map { block, text in
-            BalloonInfo(rect: block.rect, source: block.text, translation: text, keptInEnglish: text == block.text)
+    static func balloons(_ blocks: [TextBlock], _ translation: PageTranslation) -> [BalloonInfo] {
+        blocks.indices.map { index in
+            BalloonInfo(rect: blocks[index].rect, source: blocks[index].text,
+                        translation: translation.texts[index], kind: translation.kinds[index])
         }
     }
 }
@@ -270,21 +323,28 @@ final class TranslationPipeline: @unchecked Sendable {
                 let count = blocks.count == 1 ? "1 balloon" : "\(blocks.count) balloons"
                 await events(.stage(page: ordinal, total: indices.count, .translating,
                                     detail: "\(count) with \(settings.model)"))
-                let sources = blocks.map(\.text)
-                let translation = try await processor.translate(sources, context: context, model: settings.model)
+                let translation = try await processor.translatePage(blocks, context: context, model: settings.model)
+                if translation.sounds > 0 {
+                    let kept = blocks.indices.filter { translation.kinds[$0] == .sound }
+                        .map { "“\(blocks[$0].text)”" }.joined(separator: ", ")
+                    await events(.log(.info, "Page \(pageNumber): left \(translation.sounds) sound"
+                                      + (translation.sounds == 1 ? "" : "s") + " as \(translation.sounds == 1 ? "it is" : "they are"): \(kept)."))
+                }
                 if translation.attempts > 1 {
                     await events(.log(.warning, "Page \(pageNumber): the model's reply was incomplete; asked again."))
                 }
                 if translation.missing > 0 {
                     keptTotal += translation.missing
                     await events(.log(.warning, "Page \(pageNumber): \(translation.missing) of \(blocks.count) "
-                                      + "balloons left in English."))
+                                      + "balloons left untranslated."))
                 }
-                context = Array(zip(sources, translation.texts)
-                    .map { (source: $0, translation: $1) }.suffix(10))
+                let translatedPairs = blocks.indices
+                    .filter { translation.kinds[$0] == .translated }
+                    .map { (source: blocks[$0].text, translation: translation.texts[$0]) }
+                context = Array((context + translatedPairs).suffix(10))
 
                 await events(.stage(page: ordinal, total: indices.count, .lettering, detail: count))
-                result = processor.letter(original, blocks: blocks, texts: translation.texts)
+                result = processor.letter(original, blocks: blocks, translation: translation)
                 balloons = PageProcessor.balloons(blocks, translation)
             }
 
@@ -296,7 +356,8 @@ final class TranslationPipeline: @unchecked Sendable {
             await events(.pageFinished(PageResult(
                 ordinal: ordinal, total: indices.count, pageNumber: pageNumber,
                 seconds: Date().timeIntervalSince(pageStart),
-                original: original, translated: result, balloons: balloons)))
+                jpeg: jpeg, thumbnail: ImageEncoding.thumbnail(result, maxSide: 240),
+                imageSize: CGSize(width: result.width, height: result.height), balloons: balloons)))
         }
 
         let info = ComicInfo.xml(title: title, pageCount: written, rightToLeft: settings.rightToLeft,
@@ -314,7 +375,7 @@ final class TranslationPipeline: @unchecked Sendable {
         let perPage = written > 0 ? elapsed / Double(written) : 0
         var summary = "Finished “\(title)” in \(ProgressEstimator.format(elapsed)) "
             + "(\(String(format: "%.1f", perPage)) s per page): \(output.lastPathComponent)"
-        if keptTotal > 0 { summary += ". \(keptTotal) balloons left in English." }
+        if keptTotal > 0 { summary += ". \(keptTotal) balloons left untranslated." }
         await events(.log(.info, summary))
     }
 }

@@ -14,6 +14,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.rightToLeft) private var rightToLeft = true
     @AppStorage(SettingsKey.overwrite) private var overwrite = false
     @AppStorage(SettingsKey.samplesFolder) private var samplesFolder = ""
+    @AppStorage(SettingsKey.keepSounds) private var keepSounds = true
 
     private static let suggestedFonts = [
         "AvenirNextCondensed-DemiBold",
@@ -34,6 +35,8 @@ struct SettingsView: View {
                 Toggle("Start Ollama when the app opens", isOn: $autoStartOllama)
                 TextField("Model", text: $modelName)
                 Toggle("Give the model the previous page's lines as context", isOn: $useContext)
+                Toggle("Leave sounds as they are (grunts, sighs, laughs such as “AUHH…”, “HMM”, “HA HA”)",
+                       isOn: $keepSounds)
             }
             Section("Lettering") {
                 Picker("Font", selection: $fontName) {
