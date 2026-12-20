@@ -4,7 +4,7 @@ Read `docs/HANDOFF.md` too: it explains the state of the project, the decisions 
 
 ## The project
 
-A macOS app (SwiftUI) that translates manga PDFs from English into Italian, entirely on the Mac, and saves CBZ files for Michele's Komga library.
+A macOS app (SwiftUI) that translates manga PDFs, entirely on the Mac, and saves CBZ files for Michele's Komga library. Source and target languages are chosen in the app; the default is English → Italian.
 
 Each page goes through these steps:
 
@@ -23,7 +23,8 @@ Each page goes through these steps:
   - `ComicInfo`: including the names of partial outputs;
   - `TranslationScope`: all pages, a range or a sample;
   - `Progress`: `PipelineStage` and `ProgressEstimator`;
-  - `ActivityLog`: `LogEntry` and `LogFiles`.
+  - `ActivityLog`: `LogEntry` and `LogFiles`;
+  - `Language`: the table of languages (codes, names, file codes, Vision codes, letter case, spaces, writing direction, experimental sources), used by the prompt, the output names and ComicInfo.
 - `Sources/Mangatranslator`: the macOS-only app. `Package.swift` declares this target only under `#if os(macOS)`. It contains:
   - `Imaging`: PDF, OCR, JPEG;
   - `PageEditor`: erasing and lettering;
@@ -33,6 +34,7 @@ Each page goes through these steps:
   - `CompareModel`;
   - the views: `App`, `MainView`, `PreviewViews`, `LogsView`, `CompareView`, `SettingsView`.
 - `Tests/MangaCoreTests`: XCTest tests for the core.
+- `assets/`: the app icon. `scripts/make-icon.py` draws `AppIcon.svg` and the PNGs of `AppIcon.iconset`; it needs cairosvg or rsvg-convert. The PNGs are committed, and `build-app.sh` turns them into `.icns` with `iconutil`. After changing the icon, run the script and commit the PNGs.
 
 ## Commands
 
@@ -75,7 +77,10 @@ If a release for the tag already exists, it does nothing. The workflow creates t
 
 ## Michele's setup
 
-- Mac mini M4, 16 GB of memory, macOS 27. Ollama runs there on `localhost:11434` and is also used by PhotoPrism (`qwen2.5vl:7b`).
+- **Mac mini M4**, 16 GB of memory, macOS 27.
+- **Ollama** runs there as Ollama.app (0.40.25 in December 2026), exposed to the network on port 11434, because PhotoPrism also uses it (`qwen3-vl:8b-instruct`).
+- **Old LaunchAgent:** until 20 December 2026 the LaunchAgent `com.ollama.server` also ran a second server. Michele disabled it; its plist is kept as `~/ollama-server.plist.backup`. If two servers come back, the app warns about it.
+- **Models installed:** `gemma4:e4b` and `qwen3-vl:8b-instruct`. `gemma4:12b-it-qat` is downloaded from the app.
 - Komga runs on a Proxmox server (i7-8700T, no GPU). The heavy work happens on the Mac, and the CBZ files go into a Komga library folder that is shared and mounted on the Mac.
 - The manga are English PDFs.
 

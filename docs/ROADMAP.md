@@ -1,6 +1,6 @@
 # Roadmap
 
-Agreed with Michele on 20 December 2026. On the same day Michele asked to implement M1–M4 together and publish a pre-release once all tests pass: M1–M4 were implemented in one commit, and pre-release `v0.0.1-beta.1` was published. They have not been tried on a real Mac yet; that is part of M6. Work proceeds one milestone at a time. At the end of each milestone, CI must be green and Michele reviews the result before the next one starts. Each milestone is one or more commits on `main`.
+Agreed with Michele on 20 December 2026. On the same day Michele asked to implement M1–M4 together and publish a pre-release once all tests pass: M1–M4 were implemented in one commit, and pre-release `v0.0.1-beta.1` was published. M5 followed as pre-release `v0.0.1-beta.2`. Michele's real test is M6. Work proceeds one milestone at a time. At the end of each milestone, CI must be green and Michele reviews the result before the next one starts. Each milestone is one or more commits on `main`.
 
 Status legend: ⬜ to do · 🔄 in progress · ✅ done
 
@@ -52,9 +52,9 @@ Status legend: ⬜ to do · 🔄 in progress · ✅ done
 4. **Use as default:** sets the preferred model as the default.
 5. **Possible extension, to discuss after the first use:** compare on a percentage sample (M3) rather than on a single page.
 
-## M5 — Source and target languages, app icon ⬜
+## M5 — Source and target languages, app icon ✅
 
-Agreed on 20 December 2026. Michele is trying pre-release 0.0.1-beta.1 first, so this milestone waits for his go-ahead.
+Agreed on 20 December 2026 and implemented the same evening, in pre-release 0.0.1-beta.2, together with the Ollama fixes below.
 
 1. **Language choice:** "From" and "To" menus in the main window, above the book list. They apply to every book; the default is English → Italian. Choosing the languages per book can come later.
 2. **Source languages:** the languages Apple Vision can read, asked from the system at run time (`supportedRecognitionLanguages`), not a fixed list.
@@ -70,9 +70,18 @@ Agreed on 20 December 2026. Michele is trying pre-release 0.0.1-beta.1 first, so
    - samples and the model comparison follow the same choice.
 5. **Core:** a language table in `MangaCore` (codes, names, letter case, writing direction), with the prompt and file names built from it, all with tests.
 6. **App icon:** concept **D**, chosen by Michele. It shows two overlapping speech balloons, one white and one red, with stylised lines instead of text, so it is not tied to any language. They sit over black manga speed lines, on a white rounded square.
-   - The icon is drawn as an SVG in the repository, with a dark variant if it helps.
-   - A script turns it into `AppIcon.icns` in all sizes.
-   - `build-app.sh` adds the icon to the bundle.
+   - `scripts/make-icon.py` draws `assets/AppIcon.svg` and the PNGs of `assets/AppIcon.iconset`.
+   - `build-app.sh` turns the PNGs into `AppIcon.icns` with `iconutil` and adds the icon to the bundle.
+7. **Ollama fixes**, found while Michele was trying 0.0.1-beta.1:
+   - **The problem:** two Ollama servers were running on the same port.
+     - An old one was started by a LaunchAgent and listened on `*:11434`.
+     - Ollama.app's listened on `127.0.0.1:11434`.
+     - The app asked for `localhost`, which macOS resolved to `::1`, so it reached the old server.
+   - **The fixes:**
+     - the default address is now `127.0.0.1`;
+     - the app warns when IPv4 and IPv6 answer with different versions;
+     - the panel shows the address in use;
+     - **Stop Ollama** no longer runs `pkill`. A server run by a launchd service is reported, with the `launchctl bootout` command to stop it.
 
 ## M6 — First real test and release 0.0.1 🔄
 

@@ -1,6 +1,6 @@
 # Project state (20 December 2026)
 
-The project was written in a Claude chat that had no Swift compiler. CI is green: the app builds, and the core tests pass on Linux and on macOS. Milestones M1–M4 of `docs/ROADMAP.md` are implemented. Pre-release `v0.0.1-beta.1` is published. **The app has never been run on a real book yet.** Michele is trying it now. M5 (languages and app icon) waits for his go-ahead; then M6 (first real test and release 0.0.1).
+The project was written in a Claude chat that had no Swift compiler. CI is green: the app builds, and the core tests pass on Linux and on macOS. Milestones M1–M4 of `docs/ROADMAP.md` are implemented. Pre-release `v0.0.1-beta.1` was published. Michele's first try found two Ollama servers on his Mac, which was fixed on his Mac and made visible in the app. M5 (languages, app icon) followed in `v0.0.1-beta.2`. **No book has been translated on a real Mac yet**: that is M6.
 
 ## Decisions made by Michele
 
@@ -10,6 +10,8 @@ The project was written in a Claude chat that had no Swift compiler. CI is green
 - **Default model `gemma4:12b-it-qat`**, chosen after research on local models for European languages and on the 16 GB memory budget. It was previously `qwen3:8b`.
 - **Minimum system macOS 27.0, built with Xcode 27.3.** Michele first asked for 27.3. He moved it to 27.0 so that the tests can run on the GitHub `xcode-27` runner, which has macOS 27.0.1.
 - **User interface and documentation in English.**
+- **Source and target languages are selectable**, English → Italian by default. Japanese, Chinese and Korean sources are marked experimental, because of vertical lettering. Right-to-left targets are left out.
+- **App icon:** concept D, two speech balloons over manga speed lines.
 - **The app is called Mangatranslator**, like the repository (it was MangaTraduci).
 
 ## Design choices (proposed by Claude, not discussed in detail)

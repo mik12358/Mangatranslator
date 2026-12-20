@@ -1,6 +1,6 @@
 # Mangatranslator
 
-A macOS app that translates manga PDFs from English into Italian, entirely on your Mac and for free, and saves the result as CBZ files ready for [Komga](https://komga.org).
+A macOS app that translates manga PDFs between languages (English into Italian by default), entirely on your Mac and for free, and saves the result as CBZ files ready for [Komga](https://komga.org).
 
 For each page:
 
@@ -42,14 +42,15 @@ Every push is built on GitHub: CI compiles the app with Xcode 27.3 and runs the 
 ## Using the app
 
 1. **Ollama.** The app starts Ollama when it opens (this can be turned off in Settings). The Ollama panel has **Start Ollama** and **Stop Ollama** buttons, the model menu, and the models loaded in memory with an **Unload** button.
-2. **Add books.** Drop PDFs, or folders that contain them, onto the window. Adding starts nothing.
-3. **Choose the library folder.** Usually this is a folder of your Komga library, which can be an SMB or NFS share mounted on the Mac. If you choose nothing, each CBZ is saved next to its PDF.
-4. **Choose the pages.** Each book can be set to all pages, a page range, or a sample (5%, 10%, 25% or a custom percentage of pages spread through the book). Use the menu on the book's row or the context menu, which also works on several selected books.
-5. **Translate.** Click **Translate Selected** or **Translate All**.
+2. **Choose the languages.** Use the From and To menus. The source languages are those that Apple Vision can read on your Mac. Japanese, Chinese and Korean are experimental, because original manga are often lettered vertically: try a sample first.
+3. **Add books.** Drop PDFs, or folders that contain them, onto the window. Adding starts nothing.
+4. **Choose the library folder.** Usually this is a folder of your Komga library, which can be an SMB or NFS share mounted on the Mac. If you choose nothing, each CBZ is saved next to its PDF.
+5. **Choose the pages.** Each book can be set to all pages, a page range, or a sample (5%, 10%, 25% or a custom percentage of pages spread through the book). Use the menu on the book's row or the context menu, which also works on several selected books.
+6. **Translate.** Click **Translate Selected** or **Translate All**.
    - **Progress:** the panel shows the book, the page, the current stage and the time left.
    - **Activity:** the panel lists what happened, including pages without text, retried replies and balloons left in English.
    - **Preview:** shows the last page, original and translated. Point at a balloon to see the English that was read and its translation.
-6. **Komga.** Scan the library.
+7. **Komga.** Scan the library.
 
 Partial translations (page ranges and samples) go to the samples folder (default `~/Documents/Mangatranslator Samples`) and are named after the model, for example `Vol 01 [ITA sample 10% gemma4-12b-it-qat].cbz`. They never go to the library.
 
@@ -60,6 +61,10 @@ Books that are already translated are skipped; you can change this in Settings. 
 **Compare Models** (Translate › Compare Models…). Choose a book, a page and two models. The page is read once and translated by each model in turn; the first model is unloaded before the second runs. The window shows both pages, a line-by-line table, the times, and a **Use as Default** button.
 
 In Settings (⌘,) you can change the Ollama address and auto-start, the model, the font, all caps, page size, JPEG quality, the samples folder and more.
+
+## Troubleshooting
+
+**The app shows an old Ollama version, or a model you have is missing.** Two Ollama servers may be running on the same port, for example Ollama.app and an old LaunchAgent. The app warns about this in the Ollama panel. To see them, run `sudo lsof -nP -iTCP:11434 -sTCP:LISTEN` in Terminal, and keep only one.
 
 ## Limitations
 
