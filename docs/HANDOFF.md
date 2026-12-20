@@ -44,13 +44,6 @@ The project was written in a Claude chat that had no Swift compiler. CI is green
 4. **Quality on a real book.** The grouping and erasing thresholds, the text size and the translation quality of `qwen3:8b` need tuning on Michele's PDFs.
 5. **Speed.** Measure the time per page on the Mac mini M4.
 
-## Proposed next steps
+## Next steps
 
-1. Try the app on a book and fix the visible problems.
-2. Publish release 0.0.1 on GitHub, with the app zip from CI.
-3. Ideas to discuss with Michele, not to build before he approves them:
-   - a glossary of names and terms per series;
-   - resuming an interrupted book without starting over;
-   - skipping pages with no text without calling the model;
-   - an app icon;
-   - PDF output as well.
+See `docs/ROADMAP.md`: milestones M1–M5 agreed with Michele on 20 December 2026 (models and Ollama control, progress and activity log, choosing what to translate, model comparison, first real test and release 0.0.1), plus the later ideas.

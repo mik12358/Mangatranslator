@@ -1,6 +1,6 @@
 # Mangatranslator: instructions for Claude
 
-Read `docs/HANDOFF.md` too: it explains the state of the project, the decisions already made and what has not been verified yet.
+Read `docs/HANDOFF.md` too: it explains the state of the project, the decisions already made and what has not been verified yet. `docs/ROADMAP.md` lists the agreed milestones; update each milestone's status as work progresses.
 
 ## The project
 
