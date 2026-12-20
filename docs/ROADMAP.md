@@ -1,6 +1,6 @@
 # Roadmap
 
-Agreed with Michele on 20 December 2026. On the same day Michele asked to implement M1–M4 together and publish a pre-release once all tests pass: M1–M4 were implemented in one commit, and pre-release `v0.0.1-beta.1` was published. They have not been tried on a real Mac yet; that is part of M5. Work proceeds one milestone at a time. At the end of each milestone, CI must be green and Michele reviews the result before the next one starts. Each milestone is one or more commits on `main`.
+Agreed with Michele on 20 December 2026. On the same day Michele asked to implement M1–M4 together and publish a pre-release once all tests pass: M1–M4 were implemented in one commit, and pre-release `v0.0.1-beta.1` was published. They have not been tried on a real Mac yet; that is part of M6. Work proceeds one milestone at a time. At the end of each milestone, CI must be green and Michele reviews the result before the next one starts. Each milestone is one or more commits on `main`.
 
 Status legend: ⬜ to do · 🔄 in progress · ✅ done
 
@@ -52,7 +52,29 @@ Status legend: ⬜ to do · 🔄 in progress · ✅ done
 4. **Use as default:** sets the preferred model as the default.
 5. **Possible extension, to discuss after the first use:** compare on a percentage sample (M3) rather than on a single page.
 
-## M5 — First real test and release 0.0.1 🔄
+## M5 — Source and target languages, app icon ⬜
+
+Agreed on 20 December 2026. Michele is trying pre-release 0.0.1-beta.1 first, so this milestone waits for his go-ahead.
+
+1. **Language choice:** "From" and "To" menus in the main window, above the book list. They apply to every book; the default is English → Italian. Choosing the languages per book can come later.
+2. **Source languages:** the languages Apple Vision can read, asked from the system at run time (`supportedRecognitionLanguages`), not a fixed list.
+   - **Latin-script languages** (English, French, Spanish, German, Italian…) should work as English does now.
+   - **Japanese, Chinese and Korean are experimental.** Original manga are usually lettered vertically. It is not known how well Vision reads vertical text, and `TextBlockGrouper` assumes horizontal lines. They need testing on real pages, and probably grouping by columns.
+3. **Target languages:** any language the model can write.
+   - The all-caps option applies only to scripts with letter case.
+   - Right-to-left targets (Arabic, Hebrew) are left out at first, because the lettering would need rethinking.
+4. **Prompt and files:**
+   - the prompt names the chosen languages;
+   - output names use the target's code, for example `Vol 01 [ITA].cbz` or `Vol 01 [FRA].cbz`;
+   - `ComicInfo.xml` gets the target language;
+   - samples and the model comparison follow the same choice.
+5. **Core:** a language table in `MangaCore` (codes, names, letter case, writing direction), with the prompt and file names built from it, all with tests.
+6. **App icon:** concept **D**, chosen by Michele. It shows two overlapping speech balloons, one white and one red, with stylised lines instead of text, so it is not tied to any language. They sit over black manga speed lines, on a white rounded square.
+   - The icon is drawn as an SVG in the repository, with a dark variant if it helps.
+   - A script turns it into `AppIcon.icns` in all sizes.
+   - `build-app.sh` adds the icon to the bundle.
+
+## M6 — First real test and release 0.0.1 🔄
 
 1. Michele tries the app on his books. Claude fixes what is visible in the results. To tune:
    - grouping and erasing thresholds;
@@ -68,5 +90,4 @@ Status legend: ⬜ to do · 🔄 in progress · ✅ done
 - A glossary of names and terms per series.
 - Resuming an interrupted book without starting over.
 - Skipping pages with no text without calling the model (partly covered in M2 by logging them).
-- An app icon.
 - PDF output as well as CBZ.

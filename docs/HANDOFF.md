@@ -1,6 +1,6 @@
 # Project state (20 December 2026)
 
-The project was written in a Claude chat that had no Swift compiler. CI is green: the app builds, and the core tests pass on Linux and on macOS. Milestones M1–M4 of `docs/ROADMAP.md` are implemented. Pre-release `v0.0.1-beta.1` is published. **The app has never been run on a real book yet.** Michele's first test is the next goal (M5).
+The project was written in a Claude chat that had no Swift compiler. CI is green: the app builds, and the core tests pass on Linux and on macOS. Milestones M1–M4 of `docs/ROADMAP.md` are implemented. Pre-release `v0.0.1-beta.1` is published. **The app has never been run on a real book yet.** Michele is trying it now. M5 (languages and app icon) waits for his go-ahead; then M6 (first real test and release 0.0.1).
 
 ## Decisions made by Michele
 
@@ -49,4 +49,4 @@ The project was written in a Claude chat that had no Swift compiler. CI is green
 
 ## Next steps
 
-See `docs/ROADMAP.md`: milestones M1–M5 agreed with Michele on 20 December 2026 (models and Ollama control, progress and activity log, choosing what to translate, model comparison, first real test and release 0.0.1), plus the later ideas.
+See `docs/ROADMAP.md`: milestones M1–M5 agreed with Michele on 20 December 2026 (models and Ollama control, progress and activity log, choosing what to translate, model comparison), then M5 (source and target languages, app icon) and M6 (first real test and release 0.0.1), plus the later ideas.
