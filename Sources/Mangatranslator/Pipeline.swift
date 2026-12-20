@@ -15,10 +15,14 @@ enum SettingsKey {
     static let rightToLeft = "rightToLeft"
     static let overwrite = "overwrite"
     static let outputFolder = "outputFolder"
+    static let samplesFolder = "samplesFolder"
+    static let autoStartOllama = "autoStartOllama"
+
+    static let defaultModel = "gemma4:12b-it-qat"
 
     static let defaults: [String: Any] = [
         ollamaURL: "http://localhost:11434",
-        model: "qwen3:8b",
+        model: defaultModel,
         fontName: "AvenirNextCondensed-DemiBold",
         uppercase: true,
         longSide: 2400,
@@ -26,7 +30,9 @@ enum SettingsKey {
         useContext: true,
         rightToLeft: true,
         overwrite: false,
-        outputFolder: ""
+        outputFolder: "",
+        samplesFolder: "",
+        autoStartOllama: true
     ]
 }
 
@@ -40,13 +46,21 @@ struct PipelineSettings {
     var rightToLeft: Bool
     var overwrite: Bool
     var outputFolder: URL?
+    var samplesFolder: URL
+
+    static var defaultSamplesFolder: URL {
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Documents")
+        return documents.appendingPathComponent("Mangatranslator Samples", isDirectory: true)
+    }
 
     static func current(_ defaults: UserDefaults = .standard) -> PipelineSettings {
         let folder = defaults.string(forKey: SettingsKey.outputFolder) ?? ""
+        let samples = defaults.string(forKey: SettingsKey.samplesFolder) ?? ""
         return PipelineSettings(
             ollamaURL: URL(string: defaults.string(forKey: SettingsKey.ollamaURL) ?? "")
                 ?? URL(string: "http://localhost:11434")!,
-            model: defaults.string(forKey: SettingsKey.model) ?? "qwen3:8b",
+            model: defaults.string(forKey: SettingsKey.model) ?? SettingsKey.defaultModel,
             style: LetteringStyle(fontName: defaults.string(forKey: SettingsKey.fontName)
                                     ?? "AvenirNextCondensed-DemiBold",
                                   uppercase: defaults.bool(forKey: SettingsKey.uppercase)),
@@ -55,34 +69,149 @@ struct PipelineSettings {
             useContext: defaults.bool(forKey: SettingsKey.useContext),
             rightToLeft: defaults.bool(forKey: SettingsKey.rightToLeft),
             overwrite: defaults.bool(forKey: SettingsKey.overwrite),
-            outputFolder: folder.isEmpty ? nil : URL(fileURLWithPath: folder, isDirectory: true)
+            outputFolder: folder.isEmpty ? nil : URL(fileURLWithPath: folder, isDirectory: true),
+            samplesFolder: samples.isEmpty ? defaultSamplesFolder : URL(fileURLWithPath: samples, isDirectory: true)
         )
     }
 
-    func outputURL(for pdf: URL) -> URL {
+    /// Full books go to the library (or next to the PDF); partial ones to
+    /// the samples folder, named after the scope and the model.
+    func outputURL(for pdf: URL, scope: TranslationScope) -> URL {
+        if scope.isPartial {
+            return samplesFolder.appendingPathComponent(
+                ComicInfo.partialName(for: pdf.lastPathComponent, scope: scope, model: model))
+        }
         let folder = outputFolder ?? pdf.deletingLastPathComponent()
         return folder.appendingPathComponent(ComicInfo.outputName(for: pdf.lastPathComponent))
     }
 }
 
-/// PDF in, translated CBZ out. Runs off the main actor.
-final class TranslationPipeline: @unchecked Sendable {
-    typealias Progress = @Sendable (_ page: Int, _ total: Int, _ original: CGImage?, _ translated: CGImage?) async -> Void
+/// One balloon as found and translated, for the preview inspector.
+struct BalloonInfo: Identifiable {
+    let id = UUID()
+    /// Pixels, origin top-left.
+    let rect: CGRect
+    let source: String
+    let translation: String
+    let keptInEnglish: Bool
+}
 
-    private let settings: PipelineSettings
-    private let client: OllamaClient
-    private let disableThinking: Bool
+struct PageResult {
+    /// Position within the pages being translated (1-based) and their count.
+    let ordinal: Int
+    let total: Int
+    /// Page number in the PDF (1-based).
+    let pageNumber: Int
+    let seconds: TimeInterval
+    let original: CGImage
+    let translated: CGImage
+    let balloons: [BalloonInfo]
+}
 
-    init(settings: PipelineSettings, client: OllamaClient, disableThinking: Bool) {
-        self.settings = settings
-        self.client = client
-        self.disableThinking = disableThinking
+enum PipelineEvent {
+    case started(pages: Int)
+    case stage(page: Int, total: Int, PipelineStage, detail: String)
+    case pageFinished(PageResult)
+    case log(LogEntry.Level, String)
+}
+
+enum PipelineError: LocalizedError {
+    case noPages
+
+    var errorDescription: String? {
+        switch self {
+        case .noPages: return "The chosen pages are not in this PDF."
+        }
+    }
+}
+
+/// The work done on one page, shared by the pipeline and the model comparison.
+final class PageProcessor: @unchecked Sendable {
+    struct Translation {
+        let texts: [String]
+        let missing: Int
+        let attempts: Int
     }
 
-    func process(pdf: URL, output: URL, progress: Progress) async throws {
+    let settings: PipelineSettings
+    let client: OllamaClient
+    private var thinkingModels: [String: Bool] = [:]
+
+    init(settings: PipelineSettings, client: OllamaClient) {
+        self.settings = settings
+        self.client = client
+    }
+
+    func render(_ page: PDFPage) -> CGImage? {
+        PDFRasterizer.render(page, longSide: settings.longSide)
+    }
+
+    func readBlocks(_ image: CGImage) throws -> [TextBlock] {
+        TextBlockGrouper.group(try TextRecognizer.recognize(image))
+    }
+
+    /// Translates one page; asks once more if some lines come back missing,
+    /// then keeps the English text for whatever is still missing.
+    func translate(_ sources: [String], context: [(source: String, translation: String)],
+                   model: String) async throws -> Translation {
+        let disableThinking: Bool
+        if let known = thinkingModels[model] {
+            disableThinking = known
+        } else {
+            disableThinking = await client.supportsThinking(model: model)
+            thinkingModels[model] = disableThinking
+        }
+        let prompt = TranslationPrompt.user(blocks: sources, previous: settings.useContext ? context : [])
+        var best = [String?](repeating: nil, count: sources.count)
+        var attempts = 0
+        while attempts < 2 {
+            try Task.checkCancellation()
+            attempts += 1
+            let answer = try await client.chat(model: model, system: TranslationPrompt.system,
+                                               user: prompt, disableThinking: disableThinking)
+            let parsed = TranslationPrompt.parse(answer, count: sources.count)
+            if parsed.compactMap({ $0 }).count > best.compactMap({ $0 }).count { best = parsed }
+            if !best.contains(where: { $0 == nil }) { break }
+        }
+        let missing = best.filter { $0 == nil }.count
+        return Translation(texts: zip(best, sources).map { $0 ?? $1 }, missing: missing, attempts: attempts)
+    }
+
+    func letter(_ image: CGImage, blocks: [TextBlock], texts: [String]) -> CGImage {
+        guard let editor = PageEditor(image: image, style: settings.style),
+              let edited = editor.apply(blocks: blocks, translations: texts) else { return image }
+        return edited
+    }
+
+    static func balloons(_ blocks: [TextBlock], _ translation: Translation) -> [BalloonInfo] {
+        zip(blocks, translation.texts).map { block, text in
+            BalloonInfo(rect: block.rect, source: block.text, translation: text, keptInEnglish: text == block.text)
+        }
+    }
+}
+
+/// PDF in, translated CBZ out. Runs off the main actor.
+final class TranslationPipeline: @unchecked Sendable {
+    typealias Events = @Sendable (PipelineEvent) async -> Void
+
+    private let settings: PipelineSettings
+    private let processor: PageProcessor
+
+    init(settings: PipelineSettings, client: OllamaClient) {
+        self.settings = settings
+        self.processor = PageProcessor(settings: settings, client: client)
+    }
+
+    func process(pdf: URL, scope: TranslationScope, output: URL, events: Events) async throws {
         guard let document = PDFDocument(url: pdf) else { throw ImagingError.cannotOpenPDF }
-        let total = document.pageCount
-        await progress(0, total, nil, nil)
+        let indices = scope.pageIndices(pageCount: document.pageCount)
+        guard !indices.isEmpty else { throw PipelineError.noPages }
+        let title = pdf.deletingPathExtension().lastPathComponent
+        let bookStart = Date()
+
+        await events(.started(pages: indices.count))
+        await events(.log(.info, "Started “\(title)”: \(indices.count) of \(document.pageCount) pages "
+                          + "(\(scope.label.lowercased())), model \(settings.model)"))
 
         try FileManager.default.createDirectory(at: output.deletingLastPathComponent(),
                                                 withIntermediateDirectories: true)
@@ -96,31 +225,58 @@ final class TranslationPipeline: @unchecked Sendable {
 
         var context: [(source: String, translation: String)] = []
         var written = 0
-        for index in 0..<total {
+        var keptTotal = 0
+        for (offset, index) in indices.enumerated() {
             try Task.checkCancellation()
-            guard let page = document.page(at: index),
-                  let original = PDFRasterizer.render(page, longSide: settings.longSide) else { continue }
+            let ordinal = offset + 1
+            let pageNumber = index + 1
+            let pageStart = Date()
 
-            var result = original
-            let lines = try TextRecognizer.recognize(original)
-            let blocks = TextBlockGrouper.group(lines)
-            if !blocks.isEmpty {
-                let sources = blocks.map(\.text)
-                let translations = try await translate(sources, context: context)
-                context = Array(zip(sources, translations).map { (source: $0, translation: $1) }.suffix(10))
-                if let editor = PageEditor(image: original, style: settings.style),
-                   let edited = editor.apply(blocks: blocks, translations: translations) {
-                    result = edited
-                }
+            await events(.stage(page: ordinal, total: indices.count, .rendering, detail: "Page \(pageNumber)"))
+            guard let page = document.page(at: index), let original = processor.render(page) else {
+                await events(.log(.warning, "Page \(pageNumber) could not be rendered and was skipped."))
+                continue
             }
 
+            await events(.stage(page: ordinal, total: indices.count, .readingText, detail: "Page \(pageNumber)"))
+            let blocks = try processor.readBlocks(original)
+            var result = original
+            var balloons: [BalloonInfo] = []
+            if blocks.isEmpty {
+                await events(.log(.info, "Page \(pageNumber): no text found."))
+            } else {
+                let count = blocks.count == 1 ? "1 balloon" : "\(blocks.count) balloons"
+                await events(.stage(page: ordinal, total: indices.count, .translating,
+                                    detail: "\(count) with \(settings.model)"))
+                let sources = blocks.map(\.text)
+                let translation = try await processor.translate(sources, context: context, model: settings.model)
+                if translation.attempts > 1 {
+                    await events(.log(.warning, "Page \(pageNumber): the model's reply was incomplete; asked again."))
+                }
+                if translation.missing > 0 {
+                    keptTotal += translation.missing
+                    await events(.log(.warning, "Page \(pageNumber): \(translation.missing) of \(blocks.count) "
+                                      + "balloons left in English."))
+                }
+                context = Array(zip(sources, translation.texts)
+                    .map { (source: $0, translation: $1) }.suffix(10))
+
+                await events(.stage(page: ordinal, total: indices.count, .lettering, detail: count))
+                result = processor.letter(original, blocks: blocks, texts: translation.texts)
+                balloons = PageProcessor.balloons(blocks, translation)
+            }
+
+            await events(.stage(page: ordinal, total: indices.count, .saving, detail: "Page \(pageNumber)"))
             written += 1
             let jpeg = try ImageEncoding.jpeg(result, quality: settings.jpegQuality)
             try writer.add(name: String(format: "%04d.jpg", written), contents: jpeg)
-            await progress(index + 1, total, original, result)
+
+            await events(.pageFinished(PageResult(
+                ordinal: ordinal, total: indices.count, pageNumber: pageNumber,
+                seconds: Date().timeIntervalSince(pageStart),
+                original: original, translated: result, balloons: balloons)))
         }
 
-        let title = pdf.deletingPathExtension().lastPathComponent
         let info = ComicInfo.xml(title: title, pageCount: written, rightToLeft: settings.rightToLeft)
         try writer.add(name: "ComicInfo.xml", contents: Data(info.utf8))
         try writer.finish()
@@ -130,59 +286,12 @@ final class TranslationPipeline: @unchecked Sendable {
         }
         try FileManager.default.moveItem(at: partial, to: output)
         finished = true
-    }
 
-    /// Translates one page; retries once if some lines come back missing,
-    /// then keeps the English text for whatever is still missing.
-    private func translate(_ sources: [String], context: [(source: String, translation: String)]) async throws -> [String] {
-        let prompt = TranslationPrompt.user(blocks: sources, previous: settings.useContext ? context : [])
-        var best = [String?](repeating: nil, count: sources.count)
-        for _ in 0..<2 {
-            try Task.checkCancellation()
-            let answer = try await client.chat(model: settings.model, system: TranslationPrompt.system,
-                                               user: prompt, disableThinking: disableThinking)
-            let parsed = TranslationPrompt.parse(answer, count: sources.count)
-            if parsed.compactMap({ $0 }).count > best.compactMap({ $0 }).count { best = parsed }
-            if !best.contains(where: { $0 == nil }) { break }
-        }
-        return zip(best, sources).map { $0 ?? $1 }
-    }
-}
-
-enum OllamaLauncher {
-    static func isLocal(_ url: URL) -> Bool {
-        ["localhost", "127.0.0.1", "::1"].contains(url.host?.lowercased() ?? "")
-    }
-
-    /// Starts Ollama (the app, or `ollama serve` from Homebrew) if it is not
-    /// answering, then waits up to 15 seconds for it.
-    static func ensureRunning(_ client: OllamaClient) async -> Bool {
-        if (try? await client.version()) != nil { return true }
-        guard isLocal(client.baseURL), launch() else { return false }
-        for _ in 0..<30 {
-            try? await Task.sleep(nanoseconds: 500_000_000)
-            if (try? await client.version()) != nil { return true }
-        }
-        return false
-    }
-
-    private static func launch() -> Bool {
-        let app = URL(fileURLWithPath: "/Applications/Ollama.app")
-        if FileManager.default.fileExists(atPath: app.path) {
-            let configuration = NSWorkspace.OpenConfiguration()
-            configuration.activates = false
-            NSWorkspace.shared.openApplication(at: app, configuration: configuration) { _, _ in }
-            return true
-        }
-        for path in ["/opt/homebrew/bin/ollama", "/usr/local/bin/ollama"]
-        where FileManager.default.isExecutableFile(atPath: path) {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: path)
-            process.arguments = ["serve"]
-            process.standardOutput = FileHandle.nullDevice
-            process.standardError = FileHandle.nullDevice
-            if (try? process.run()) != nil { return true }
-        }
-        return false
+        let elapsed = Date().timeIntervalSince(bookStart)
+        let perPage = written > 0 ? elapsed / Double(written) : 0
+        var summary = "Finished “\(title)” in \(ProgressEstimator.format(elapsed)) "
+            + "(\(String(format: "%.1f", perPage)) s per page): \(output.lastPathComponent)"
+        if keptTotal > 0 { summary += ". \(keptTotal) balloons left in English." }
+        await events(.log(.info, summary))
     }
 }

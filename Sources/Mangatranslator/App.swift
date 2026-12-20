@@ -1,0 +1,88 @@
+import AppKit
+import SwiftUI
+
+enum WindowID {
+    static let logs = "logs"
+    static let compare = "compare"
+}
+
+@main
+struct MangatranslatorApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @StateObject private var log: ActivityLog
+    @StateObject private var model: AppModel
+    @StateObject private var compare = CompareModel()
+
+    init() {
+        let log = ActivityLog()
+        _log = StateObject(wrappedValue: log)
+        _model = StateObject(wrappedValue: AppModel(log: log))
+    }
+
+    var body: some Scene {
+        WindowGroup("Mangatranslator") {
+            MainView()
+                .environmentObject(model)
+                .environmentObject(log)
+                .environmentObject(compare)
+        }
+        .commands { AppCommands(model: model) }
+
+        Window("Compare Models", id: WindowID.compare) {
+            CompareView()
+                .environmentObject(model)
+                .environmentObject(compare)
+        }
+        .defaultSize(width: 1200, height: 800)
+
+        Window("Logs", id: WindowID.logs) {
+            LogsView()
+        }
+        .defaultSize(width: 900, height: 600)
+
+        Settings {
+            SettingsView()
+                .environmentObject(model)
+        }
+    }
+}
+
+struct AppCommands: Commands {
+    @ObservedObject var model: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        CommandGroup(after: .newItem) {
+            Button("Add PDFs or Folders…") { MainView.choose(into: model) }
+                .keyboardShortcut("o")
+        }
+        CommandMenu("Translate") {
+            Button("Translate Selected") { model.translate(model.selection) }
+                .keyboardShortcut(.return, modifiers: [.command])
+                .disabled(model.isRunning || model.selection.isEmpty)
+            Button("Translate All") { model.translate() }
+                .keyboardShortcut(.return, modifiers: [.command, .shift])
+                .disabled(model.isRunning || model.jobs.isEmpty)
+            Button("Stop") { model.stop() }
+                .keyboardShortcut(".", modifiers: [.command])
+                .disabled(!model.isRunning)
+            Divider()
+            Button("Compare Models…") { openWindow(id: WindowID.compare) }
+                .keyboardShortcut("k", modifiers: [.command, .shift])
+            Button("Show Logs") { openWindow(id: WindowID.logs) }
+                .keyboardShortcut("l", modifiers: [.command, .shift])
+        }
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // Needed when started from `swift run` rather than from the .app bundle.
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        true
+    }
+}

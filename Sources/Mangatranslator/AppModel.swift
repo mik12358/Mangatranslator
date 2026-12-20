@@ -1,47 +1,89 @@
 import AppKit
 import Foundation
 import MangaCore
+import PDFKit
 
 @MainActor
 final class AppModel: ObservableObject {
     enum JobStatus: Equatable {
-        case waiting
-        case running(page: Int, total: Int)
-        case done
-        case skipped
+        case idle
+        case queued
+        case running
+        case done(URL)
+        case skipped(URL)
         case cancelled
         case failed(String)
+
+        var isFinished: Bool {
+            switch self {
+            case .done, .skipped, .failed, .cancelled: return true
+            default: return false
+            }
+        }
     }
 
     struct Job: Identifiable, Equatable {
         let id = UUID()
         let url: URL
-        var status: JobStatus = .waiting
+        let pageCount: Int
+        var scope: TranslationScope = .all
+        var status: JobStatus = .idle
+
+        var title: String { url.deletingPathExtension().lastPathComponent }
+        var plannedPages: Int { scope.pageIndices(pageCount: pageCount).count }
     }
 
     enum OllamaState: Equatable {
         case unknown
         case checking
+        case starting
+        case stopping
         case ready(version: String)
         case unavailable
     }
 
-    @Published var jobs: [Job] = []
-    @Published var isRunning = false
-    @Published var ollamaState: OllamaState = .unknown
-    @Published var installedModels: [String] = []
-    @Published var isPulling = false
-    @Published var message: String?
-    @Published var previewOriginal: CGImage?
-    @Published var previewTranslated: CGImage?
+    /// What the current run is doing, for the progress panel.
+    struct RunProgress {
+        var bookIndex = 0
+        var bookCount = 0
+        var bookTitle = ""
+        var page = 0
+        var pages = 0
+        var stage: PipelineStage?
+        var stageDetail = ""
+        var pagesDone = 0
+        var pagesPlanned = 0
+        var bookPagesDone = 0
+        var estimator = ProgressEstimator()
 
+        var bookTimeLeft: TimeInterval? { estimator.remaining(pages: pages - bookPagesDone) }
+        var totalTimeLeft: TimeInterval? { estimator.remaining(pages: pagesPlanned - pagesDone) }
+    }
+
+    @Published var jobs: [Job] = []
+    @Published var selection = Set<Job.ID>()
+    @Published var isRunning = false
+    @Published var progress: RunProgress?
+    @Published var lastPage: PageResult?
+
+    @Published var ollamaState: OllamaState = .unknown
+    @Published var ollamaMessage: String?
+    @Published var installedModels: [String] = []
+    @Published var runningModels: [RunningModel] = []
+    @Published var isPulling = false
+
+    let log: ActivityLog
     private var runTask: Task<Void, Never>?
 
-    init() {
+    init(log: ActivityLog) {
+        self.log = log
         UserDefaults.standard.register(defaults: SettingsKey.defaults)
     }
 
-    // MARK: Queue
+    var settings: PipelineSettings { PipelineSettings.current() }
+    private var client: OllamaClient { OllamaClient(baseURL: settings.ollamaURL) }
+
+    // MARK: - List
 
     func add(_ urls: [URL]) {
         var found: [URL] = []
@@ -63,50 +105,103 @@ final class AppModel: ObservableObject {
             .map(\.standardizedFileURL)
             .filter { !known.contains($0) }
             .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
-        jobs.append(contentsOf: fresh.map { Job(url: $0) })
-        if found.isEmpty { message = "No PDF files found." }
+        for url in fresh {
+            guard let document = PDFDocument(url: url) else {
+                log.add(.error, "“\(url.lastPathComponent)” could not be opened as a PDF.")
+                continue
+            }
+            jobs.append(Job(url: url, pageCount: document.pageCount))
+        }
+        if found.isEmpty { log.add(.warning, "No PDF files found in what was added.") }
     }
 
-    func remove(_ id: Job.ID) {
-        if let job = jobs.first(where: { $0.id == id }), case .running = job.status { return }
-        jobs.removeAll { $0.id == id }
+    func remove(_ ids: Set<Job.ID>) {
+        jobs.removeAll { ids.contains($0.id) && $0.status != .running }
+        selection.subtract(ids)
     }
 
     func clearFinished() {
-        jobs.removeAll { job in
-            switch job.status {
-            case .done, .skipped, .failed, .cancelled: return true
-            default: return false
-            }
+        jobs.removeAll { $0.status.isFinished }
+        selection = selection.filter { id in jobs.contains { $0.id == id } }
+    }
+
+    func setScope(_ scope: TranslationScope, for ids: Set<Job.ID>) {
+        for index in jobs.indices where ids.contains(jobs[index].id) && jobs[index].status != .running {
+            jobs[index].scope = scope
         }
     }
 
-    func retryFailed() {
-        for index in jobs.indices {
-            switch jobs[index].status {
-            case .failed, .cancelled: jobs[index].status = .waiting
-            default: break
-            }
+    /// The selection, or the clicked row when it is not part of the selection.
+    func targets(clicked: Job.ID?) -> Set<Job.ID> {
+        guard let clicked else { return selection }
+        return selection.contains(clicked) ? selection : [clicked]
+    }
+
+    // MARK: - Ollama
+
+    func refreshOllama(autoStart: Bool) async {
+        if autoStart {
+            await startOllama()
+        } else {
+            ollamaState = .checking
+            await refreshStatus()
         }
     }
 
-    // MARK: Ollama
-
-    var settings: PipelineSettings { PipelineSettings.current() }
-
-    func refreshOllama(launchIfNeeded: Bool) async {
-        ollamaState = .checking
-        let client = OllamaClient(baseURL: settings.ollamaURL)
-        let running = launchIfNeeded
-            ? await OllamaLauncher.ensureRunning(client)
-            : (try? await client.version()) != nil
-        guard running, let version = try? await client.version() else {
+    func refreshStatus() async {
+        guard let version = try? await client.version() else {
             ollamaState = .unavailable
             installedModels = []
+            runningModels = []
             return
         }
         ollamaState = .ready(version: version)
-        installedModels = (try? await client.installedModels()) ?? []
+        installedModels = (try? await client.installedModels()) ?? installedModels
+        runningModels = (try? await client.runningModels()) ?? []
+    }
+
+    func startOllama() async {
+        ollamaState = .starting
+        ollamaMessage = "Starting Ollama…"
+        switch await OllamaController.shared.start(client) {
+        case .running:
+            ollamaMessage = nil
+        case .notInstalled:
+            ollamaMessage = "Ollama is not installed. Install it from ollama.com."
+            log.add(.error, "Ollama is not installed.")
+        case .remote:
+            ollamaMessage = "Ollama at \(settings.ollamaURL.absoluteString) is not responding. "
+                + "It runs on another computer, so the app cannot start it."
+        case .timedOut:
+            ollamaMessage = "Ollama did not start within 15 seconds."
+            log.add(.error, "Ollama did not start within 15 seconds.")
+        }
+        await refreshStatus()
+    }
+
+    func stopOllama() async {
+        ollamaState = .stopping
+        ollamaMessage = "Stopping Ollama…"
+        switch await OllamaController.shared.stop(client) {
+        case .stopped, .notRunning:
+            ollamaMessage = nil
+            log.add(.info, "Ollama stopped.")
+        case .stillRunning:
+            ollamaMessage = "Ollama is still running. It may be managed outside the app "
+                + "(for example by Homebrew services); stop it there."
+            log.add(.warning, "Ollama could not be stopped from the app.")
+        }
+        await refreshStatus()
+    }
+
+    func unload(_ model: String) async {
+        do {
+            try await client.unload(model: model)
+            log.add(.info, "Unloaded \(model) from memory.")
+        } catch {
+            log.add(.error, "Could not unload \(model): \(error.localizedDescription)")
+        }
+        runningModels = (try? await client.runningModels()) ?? runningModels
     }
 
     func isInstalled(_ model: String) -> Bool {
@@ -117,21 +212,33 @@ final class AppModel: ObservableObject {
         guard !isPulling else { return }
         isPulling = true
         defer { isPulling = false }
+        log.add(.info, "Downloading \(model)…")
         do {
-            try await OllamaClient(baseURL: settings.ollamaURL).pull(model: model)
-            message = "Model \(model) downloaded."
+            try await client.pull(model: model)
+            log.add(.info, "Downloaded \(model).")
         } catch {
-            message = "Could not download \(model): \(error.localizedDescription)"
+            log.add(.error, "Could not download \(model): \(error.localizedDescription)")
         }
-        await refreshOllama(launchIfNeeded: false)
+        await refreshStatus()
     }
 
-    // MARK: Run
+    // MARK: - Translating
 
-    func start() {
-        guard !isRunning, jobs.contains(where: { $0.status == .waiting }) else { return }
+    /// Queues the given books (all the waiting ones when nil) and starts.
+    func translate(_ ids: Set<Job.ID>? = nil) {
+        guard !isRunning else { return }
+        for index in jobs.indices {
+            let job = jobs[index]
+            if let ids {
+                if ids.contains(job.id) { jobs[index].status = .queued }
+            } else if job.status == .idle || job.status == .cancelled {
+                jobs[index].status = .queued
+            } else if case .failed = job.status {
+                jobs[index].status = .queued
+            }
+        }
+        guard jobs.contains(where: { $0.status == .queued }) else { return }
         isRunning = true
-        message = nil
         let settings = self.settings
         runTask = Task { [weak self] in
             await self?.run(settings)
@@ -144,53 +251,92 @@ final class AppModel: ObservableObject {
 
     private func run(_ settings: PipelineSettings) async {
         defer {
+            for index in jobs.indices where jobs[index].status == .queued { jobs[index].status = .idle }
             isRunning = false
             runTask = nil
+            progress?.stage = nil
         }
-        let client = OllamaClient(baseURL: settings.ollamaURL)
-        await refreshOllama(launchIfNeeded: true)
+        await startOllama()
         guard case .ready = ollamaState else {
-            message = "Ollama is not responding at \(settings.ollamaURL.absoluteString)."
+            log.add(.error, "Ollama is not responding at \(settings.ollamaURL.absoluteString); nothing was translated.")
             return
         }
         guard isInstalled(settings.model) else {
-            message = "The model \(settings.model) is not installed in Ollama. Download it before starting."
+            log.add(.error, "The model \(settings.model) is not installed in Ollama. Download it before starting.")
             return
         }
-        let disableThinking = await client.supportsThinking(model: settings.model)
-        let pipeline = TranslationPipeline(settings: settings, client: client, disableThinking: disableThinking)
 
-        while let job = jobs.first(where: { $0.status == .waiting }) {
+        let queued = jobs.filter { $0.status == .queued }
+        var state = RunProgress()
+        state.bookCount = queued.count
+        state.pagesPlanned = queued.reduce(0) { $0 + $1.plannedPages }
+        progress = state
+
+        let client = OllamaClient(baseURL: settings.ollamaURL)
+        let pipeline = TranslationPipeline(settings: settings, client: client)
+        while let job = jobs.first(where: { $0.status == .queued }) {
             if Task.isCancelled { break }
-            let output = settings.outputURL(for: job.url)
+            progress?.bookIndex += 1
+            progress?.bookTitle = job.title
+            progress?.page = 0
+            progress?.pages = job.plannedPages
+            progress?.bookPagesDone = 0
+
+            let output = settings.outputURL(for: job.url, scope: job.scope)
             if FileManager.default.fileExists(atPath: output.path), !settings.overwrite {
-                setStatus(job.id, .skipped)
+                setStatus(job.id, .skipped(output))
+                progress?.pagesPlanned -= job.plannedPages
+                log.add(.info, "Skipped “\(job.title)”: \(output.lastPathComponent) already exists.")
                 continue
             }
-            setStatus(job.id, .running(page: 0, total: 0))
+            setStatus(job.id, .running)
+            log.beginFile(title: job.title)
             do {
                 let id = job.id
-                try await pipeline.process(pdf: job.url, output: output) { [weak self] page, total, original, translated in
-                    await self?.report(id, page: page, total: total, original: original, translated: translated)
+                try await pipeline.process(pdf: job.url, scope: job.scope, output: output) { [weak self] event in
+                    await self?.handle(event, for: id)
                 }
-                setStatus(job.id, .done)
+                setStatus(job.id, .done(output))
             } catch is CancellationError {
                 setStatus(job.id, .cancelled)
+                log.add(.warning, "Stopped “\(job.title)”. Nothing was saved for this book.")
+                log.endFile()
                 break
             } catch let error as URLError where error.code == .cancelled {
                 setStatus(job.id, .cancelled)
+                log.add(.warning, "Stopped “\(job.title)”. Nothing was saved for this book.")
+                log.endFile()
                 break
             } catch {
                 setStatus(job.id, .failed(error.localizedDescription))
+                log.add(.error, "“\(job.title)” failed: \(error.localizedDescription)")
+                // Pages not done will not be done: take them out of the estimate.
+                if let state = progress { progress?.pagesPlanned -= state.pages - state.bookPagesDone }
             }
+            log.endFile()
         }
+        runningModels = (try? await client.runningModels()) ?? runningModels
     }
 
-    private func report(_ id: Job.ID, page: Int, total: Int, original: CGImage?, translated: CGImage?) {
-        setStatus(id, .running(page: page, total: total))
-        if let original, let translated {
-            previewOriginal = original
-            previewTranslated = translated
+    private func handle(_ event: PipelineEvent, for id: Job.ID) {
+        switch event {
+        case let .started(pages):
+            if let state = progress, pages != state.pages {
+                progress?.pagesPlanned += pages - state.pages
+                progress?.pages = pages
+            }
+        case let .stage(page, total, stage, detail):
+            progress?.page = page
+            progress?.pages = total
+            progress?.stage = stage
+            progress?.stageDetail = detail
+        case let .pageFinished(result):
+            progress?.estimator.record(result.seconds)
+            progress?.pagesDone += 1
+            progress?.bookPagesDone += 1
+            lastPage = result
+        case let .log(level, message):
+            log.add(level, message)
         }
     }
 

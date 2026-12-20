@@ -25,6 +25,15 @@ public enum ComicInfo {
             .replacingOccurrences(of: "\"", with: "&quot;")
     }
 
+    /// Partial translations (a page range or a sample) name the scope and
+    /// the model: "Vol 01 [ITA sample 10% gemma4-12b-it-qat].cbz".
+    public static func partialName(for pdfName: String, scope: TranslationScope, model: String) -> String {
+        let base = (pdfName as NSString).deletingPathExtension
+        let safeModel = model.replacingOccurrences(of: ":", with: "-").replacingOccurrences(of: "/", with: "-")
+        let tag = scope.fileTag.map { "\($0) " } ?? ""
+        return "\(base) [ITA \(tag)\(safeModel)].cbz"
+    }
+
     /// "Volume 01.pdf" → "Volume 01 [ITA].cbz"
     public static func outputName(for pdfName: String) -> String {
         let base = (pdfName as NSString).deletingPathExtension

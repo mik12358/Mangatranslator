@@ -17,6 +17,23 @@ public enum OllamaError: LocalizedError, Equatable {
     }
 }
 
+/// A model currently loaded in Ollama's memory (`/api/ps`).
+public struct RunningModel: Equatable, Sendable, Identifiable {
+    public var name: String
+    public var size: Int64
+    public var sizeVRAM: Int64
+    public var expiresAt: Date?
+
+    public var id: String { name }
+
+    public init(name: String, size: Int64, sizeVRAM: Int64, expiresAt: Date? = nil) {
+        self.name = name
+        self.size = size
+        self.sizeVRAM = sizeVRAM
+        self.expiresAt = expiresAt
+    }
+}
+
 /// Small client for the parts of the Ollama HTTP API the app needs.
 public struct OllamaClient: Sendable {
     public let baseURL: URL
@@ -72,6 +89,54 @@ public struct OllamaClient: Sendable {
             throw OllamaError.badResponse
         }
         return content
+    }
+
+    public func runningModels() async throws -> [RunningModel] {
+        Self.parseRunningModels(try await send(path: "api/ps", body: nil, timeout: 5))
+    }
+
+    /// Frees the model's memory now instead of waiting for keep_alive.
+    public func unload(model: String) async throws {
+        _ = try await send(path: "api/generate", body: ["model": model, "keep_alive": 0, "stream": false],
+                           timeout: 60)
+    }
+
+    public static func parseRunningModels(_ json: Any) -> [RunningModel] {
+        guard let dict = json as? [String: Any], let models = dict["models"] as? [[String: Any]] else {
+            return []
+        }
+        return models.compactMap { item in
+            guard let name = (item["name"] ?? item["model"]) as? String else { return nil }
+            return RunningModel(name: name,
+                                size: int64(item["size"]),
+                                sizeVRAM: int64(item["size_vram"]),
+                                expiresAt: (item["expires_at"] as? String).flatMap(parseDate))
+        }
+    }
+
+    private static func int64(_ value: Any?) -> Int64 {
+        if let number = value as? Int { return Int64(number) }
+        if let number = value as? Double { return Int64(number) }
+        if let number = value as? NSNumber { return number.int64Value }
+        return 0
+    }
+
+    static func parseDate(_ text: String) -> Date? {
+        let withFraction = ISO8601DateFormatter()
+        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = withFraction.date(from: text) { return date }
+        let plain = ISO8601DateFormatter()
+        plain.formatOptions = [.withInternetDateTime]
+        if let date = plain.date(from: text) { return date }
+        // Ollama writes nanoseconds; keep milliseconds and try again.
+        if let dot = text.firstIndex(of: "."),
+           let zone = text[dot...].firstIndex(where: { $0 == "Z" || $0 == "+" || $0 == "-" }) {
+            let digits = String(text[text.index(after: dot)..<zone].prefix(3))
+            let head = String(text[..<dot])
+            let tail = String(text[zone...])
+            return withFraction.date(from: "\(head).\(digits)\(tail)")
+        }
+        return nil
     }
 
     public func pull(model: String) async throws {
