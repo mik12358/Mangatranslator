@@ -26,6 +26,7 @@ enum SettingsKey {
     static let exportSplit = "exportSplit"
     static let exportSplitPages = "exportSplitPages"
     static let exportGlossary = "exportGlossary"
+    static let exportSeriesNotes = "exportSeriesNotes"
 
     static let defaultModel = "gemma4:12b-it-qat"
 
@@ -50,7 +51,8 @@ enum SettingsKey {
         exportsFolder: "",
         exportSplit: false,
         exportSplitPages: 50,
-        exportGlossary: true
+        exportGlossary: true,
+        exportSeriesNotes: true
     ]
 }
 

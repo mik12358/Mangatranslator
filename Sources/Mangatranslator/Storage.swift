@@ -122,6 +122,29 @@ enum ExportStore {
     }
 }
 
+/// Translation notes (characters, forms of address, chosen terms) kept per
+/// series, so that the next volume starts with the same choices. A series is
+/// the folder that holds its PDFs.
+enum SeriesNotes {
+    static var root: URL { AppFolders.support.appendingPathComponent("Series", isDirectory: true) }
+
+    static func url(forBookAt pdf: URL) -> URL {
+        let folder = pdf.deletingLastPathComponent().standardizedFileURL.path
+        return root.appendingPathComponent(StableHash.hex(folder) + ".md")
+    }
+
+    static func load(forBookAt pdf: URL) -> String? {
+        try? String(contentsOf: url(forBookAt: pdf), encoding: .utf8)
+    }
+
+    /// Keeps the latest notes, labelled with the volume they came from.
+    static func save(_ notes: String, from title: String, forBookAt pdf: URL) throws {
+        let url = url(forBookAt: pdf)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try "## From \(title)\n\n\(notes)\n".write(to: url, atomically: true, encoding: .utf8)
+    }
+}
+
 enum OutputWriter {
     /// CBZ with the pages in order and a ComicInfo.xml.
     static func writeCBZ(pages: [URL], to output: URL, comicInfo: String) throws {

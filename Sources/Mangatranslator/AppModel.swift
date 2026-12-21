@@ -29,6 +29,8 @@ final class AppModel: ObservableObject {
         var splitPages: Int
         var glossary: Bool
         var folder: URL
+        /// Add the notes saved from earlier volumes of the same series.
+        var seriesNotes: Bool = true
     }
 
     /// What a queued book is waiting for.
@@ -467,12 +469,34 @@ final class AppModel: ObservableObject {
         guard !isRunning, let index = jobs.firstIndex(where: { $0.id == id }) else { return }
         let job = jobs[index]
         var replies: [String: String] = [:]
+        var notes: [String] = []
         for file in files {
             guard let text = try? String(contentsOf: file, encoding: .utf8) else {
                 log.add(.error, "“\(file.lastPathComponent)” could not be read as text.")
                 continue
             }
+            if let info = ExternalTranslation.replyInfo(text), info.bookKey != job.bookKey {
+                let other = ExportStore.load(bookKey: info.bookKey)
+                if let other, other.pdfPath != job.url.standardizedFileURL.path {
+                    log.add(.error, "“\(file.lastPathComponent)” is the reply for “\(other.title)”, not for "
+                            + "“\(job.title)”; it was not imported.")
+                    continue
+                }
+                if other == nil {
+                    log.add(.warning, "“\(file.lastPathComponent)” names a book this Mac did not export; "
+                            + "importing it into “\(job.title)” anyway.")
+                }
+            }
             replies.merge(ExternalTranslation.parseReply(text)) { _, new in new }
+            if let found = ExternalTranslation.notes(fromReply: text) { notes.append(found) }
+        }
+        if !notes.isEmpty {
+            do {
+                try SeriesNotes.save(notes.joined(separator: "\n\n"), from: job.title, forBookAt: job.url)
+                log.add(.info, "Saved the translation notes of “\(job.title)” for the next volumes in its folder.")
+            } catch {
+                log.add(.warning, "The translation notes could not be saved: \(error.localizedDescription)")
+            }
         }
         guard !replies.isEmpty else {
             log.add(.error, "No translated lines were found in "
@@ -506,6 +530,51 @@ final class AppModel: ObservableObject {
         jobs[index].status = .queued
         jobs[index].task = .apply(manifest, replies)
         startRun()
+    }
+
+    /// Reply files dropped on the window: each goes to the book named in its
+    /// header. Returns the files that could not be matched.
+    @discardableResult
+    func importDroppedReplies(_ files: [URL]) -> [URL] {
+        var byJob: [Job.ID: [URL]] = [:]
+        var unmatched: [URL] = []
+        for file in files {
+            guard let text = try? String(contentsOf: file, encoding: .utf8),
+                  let info = ExternalTranslation.replyInfo(text) else {
+                unmatched.append(file)
+                continue
+            }
+            let manifestPath = ExportStore.load(bookKey: info.bookKey)?.pdfPath
+            if let job = jobs.first(where: { $0.bookKey == info.bookKey })
+                ?? jobs.first(where: { $0.url.standardizedFileURL.path == manifestPath }) {
+                byJob[job.id, default: []].append(file)
+            } else if let manifestPath {
+                // The book is not in the list: add it, then import.
+                add([URL(fileURLWithPath: manifestPath)])
+                if let job = jobs.first(where: { $0.url.standardizedFileURL.path == manifestPath }) {
+                    byJob[job.id, default: []].append(file)
+                } else {
+                    unmatched.append(file)
+                }
+            } else {
+                unmatched.append(file)
+            }
+        }
+        if !unmatched.isEmpty {
+            log.add(.warning, unmatched.map { "“\($0.lastPathComponent)”" }.joined(separator: ", ")
+                    + ": no book found for this reply (the first line with the book ID is missing, or the book was "
+                    + "exported on another Mac). Use Import… on the book's row instead.")
+        }
+        // One book at a time: the others stay queued for the next import.
+        for (id, files) in byJob {
+            if isRunning {
+                log.add(.warning, "A run is in progress: import the reply for "
+                        + "“\(jobs.first { $0.id == id }?.title ?? "")” when it has finished.")
+                continue
+            }
+            importTranslation(for: id, files: files.sorted { $0.lastPathComponent < $1.lastPathComponent })
+        }
+        return unmatched
     }
 
     private func startRun() {
@@ -679,6 +748,11 @@ final class AppModel: ObservableObject {
         }
         let texts = manifest.pages.flatMap(\.balloons).filter { $0.kind != .sound }.map(\.source)
         let glossary = options.glossary ? ExternalTranslation.glossaryCandidates(texts) : nil
+        let pdf = URL(fileURLWithPath: manifest.pdfPath)
+        let notes = options.seriesNotes ? SeriesNotes.load(forBookAt: pdf) : nil
+        if notes != nil {
+            log.add(.info, "Added the translation notes of earlier volumes of the series to the export.")
+        }
         let parts = ExternalTranslation.parts(pages, every: options.split ? options.splitPages : nil)
         try FileManager.default.createDirectory(at: options.folder, withIntermediateDirectories: true)
         let base = "\(manifest.title) [\(source.fileCode) to \(target.fileCode)]"
@@ -688,7 +762,7 @@ final class AppModel: ObservableObject {
             let url = options.folder.appendingPathComponent(name)
             let text = ExternalTranslation.markdown(title: manifest.title, bookKey: manifest.bookKey, source: source,
                                                     target: target, pages: part, glossary: glossary,
-                                                    part: index + 1, parts: parts.count)
+                                                    part: index + 1, parts: parts.count, seriesNotes: notes)
             try text.write(to: url, atomically: true, encoding: .utf8)
             files.append(url)
         }

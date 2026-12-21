@@ -10,7 +10,7 @@ public enum Interjection {
         "A", "AH", "AHA", "AU", "AUH", "AUGH", "AG", "AGH", "AR", "ARGH", "ARG",
         "E", "EH", "EHE", "ER", "UH", "UHU", "UG", "UGH", "UM", "UMH", "UN",
         "O", "OH", "OHO", "OW", "OOF",
-        "HA", "HAH", "HEH", "HIH", "HO", "HOH", "HU", "HUH", "HN", "HNG", "HNGH", "HM", "HMPH", "HMF",
+        "HA", "HAH", "HEH", "HIH", "HO", "HOH", "HU", "HUH", "HUF", "PUF", "HN", "HNG", "HNGH", "HM", "HMPH", "HMF",
         "M", "MH", "MHM", "MM", "N", "NG", "NGH", "NGU", "NH",
         "G", "GA", "GAH", "GH", "GR", "GRH", "GU", "GUH", "GHA", "GASP",
         "K", "KH", "KU", "KUH", "KUK", "TSK", "TCH", "TS", "PF", "PFT", "PH", "PFF", "PSH", "PS", "PST",

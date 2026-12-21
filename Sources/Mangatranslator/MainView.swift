@@ -28,7 +28,11 @@ struct MainView: View {
         }
         .frame(minWidth: 960, minHeight: 680)
         .dropDestination(for: URL.self) { urls, _ in
-            model.add(urls)
+            // Text files are replies from an external LLM; the rest are books.
+            let replies = urls.filter { ["md", "markdown", "txt"].contains($0.pathExtension.lowercased()) }
+            let books = urls.filter { !replies.contains($0) }
+            if !books.isEmpty { model.add(books) }
+            if !replies.isEmpty { model.importDroppedReplies(replies) }
             return true
         } isTargeted: { isTargeted = $0 }
         .task {
@@ -266,7 +270,8 @@ struct OutputFolderRow: View {
 @MainActor
 func chooseReply(for job: AppModel.Job, model: AppModel) {
     let panel = NSOpenPanel()
-    panel.allowedContentTypes = [.plainText, UTType(filenameExtension: "md") ?? .plainText]
+    panel.allowedContentTypes = [.plainText, .text]
+        + ["md", "markdown"].compactMap { UTType(filenameExtension: $0) }
     panel.allowsMultipleSelection = true
     panel.message = "Choose the external LLM's reply for “\(job.title)” (one or more files)"
     panel.prompt = "Import"
@@ -689,6 +694,11 @@ struct ExportSheet: View {
     @AppStorage(SettingsKey.exportSplitPages) private var splitPages = 50
     @AppStorage(SettingsKey.exportGlossary) private var glossary = true
     @AppStorage(SettingsKey.exportsFolder) private var folderPath = ""
+    @AppStorage(SettingsKey.exportSeriesNotes) private var seriesNotes = true
+
+    private var notesAvailable: Bool {
+        model.jobs.contains { request.ids.contains($0.id) && SeriesNotes.load(forBookAt: $0.url) != nil }
+    }
 
     private var folder: URL {
         folderPath.isEmpty ? AppFolders.defaultExports : URL(fileURLWithPath: folderPath, isDirectory: true)
@@ -698,13 +708,20 @@ struct ExportSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Export for an external LLM").font(.headline)
             Text("The app reads the text of the chosen pages and writes a Markdown file with translation "
-                 + "instructions and every balloon. Give it to an LLM such as Claude, save the reply as a text "
-                 + "file, then choose Import Translation on the book.")
+                 + "instructions and every balloon. Give it to an LLM such as Claude: it returns a Markdown file. "
+                 + "Drop that file on this window, or use Import… on the book. If the book is split into parts, "
+                 + "give all the parts to the LLM in the same conversation.")
                 .fixedSize(horizontal: false, vertical: true)
             Label("Only the text of the balloons leaves your Mac, never the images.", systemImage: "lock.shield")
                 .font(.callout)
                 .foregroundStyle(.secondary)
             Toggle("Add a glossary of names and recurring terms to fill in", isOn: $glossary)
+            Toggle(notesAvailable
+                   ? "Add the translation notes of earlier volumes of the series (found)"
+                   : "Add the translation notes of earlier volumes of the series (none yet)",
+                   isOn: $seriesNotes)
+                .help("The notes come from the reply of an earlier volume in the same folder: characters, "
+                      + "forms of address and chosen terms.")
             HStack {
                 Toggle("Split into one file every", isOn: $split)
                 Stepper("\(splitPages) pages", value: $splitPages, in: 5...500, step: 5)
@@ -732,7 +749,8 @@ struct ExportSheet: View {
                     .keyboardShortcut(.cancelAction)
                 Button("Export") {
                     model.export(request.ids, options: .init(split: split, splitPages: splitPages,
-                                                             glossary: glossary, folder: folder))
+                                                             glossary: glossary, folder: folder,
+                                                             seriesNotes: seriesNotes))
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)

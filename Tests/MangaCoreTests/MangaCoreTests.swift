@@ -544,3 +544,60 @@ final class RecordTests: XCTestCase {
                                              fileExtension: "pdf"), "Vol 01 [ITA sample 10% external].pdf")
     }
 }
+
+final class ReplyFileTests: XCTestCase {
+    func testRequestAsksForAFileWithHeaderNotesAndConsistency() {
+        let pages = [ExternalTranslation.Page(pageNumber: 1, balloons: [.init(id: "p001-b01", text: "HEY")])]
+        let text = ExternalTranslation.markdown(title: "Vagabond 20", bookKey: "00ff", source: .english, target: .italian,
+                                                pages: pages, glossary: nil, part: 2, parts: 3,
+                                                seriesNotes: "## Characters\nMusashi: male, rough")
+        XCTAssertTrue(text.contains("`Vagabond 20 [ITA reply] part 2 of 3.md`"))
+        XCTAssertTrue(text.contains("<!-- mangatranslator reply book=00ff part=2/3 -->"))
+        XCTAssertTrue(text.contains("## Consistency"))
+        XCTAssertTrue(text.contains("Forms of address"))
+        XCTAssertTrue(text.contains("This is part 2 of 3"))
+        XCTAssertTrue(text.contains("## Notes from earlier volumes"))
+        XCTAssertTrue(text.contains("### Characters"), "headings of the notes are demoted")
+        XCTAssertTrue(text.contains("Musashi: male, rough"))
+        XCTAssertEqual(ExternalTranslation.parseReply(text), ["p001-b01": "HEY"])
+    }
+
+    func testReplyInfo() {
+        let reply = "<!-- mangatranslator reply book=00ff12 part=2/3 -->\n## Notes\n[p001-b01] Ehi"
+        XCTAssertEqual(ExternalTranslation.replyInfo(reply),
+                       ExternalTranslation.ReplyInfo(bookKey: "00ff12", part: 2, parts: 3))
+        let copiedRequest = "<!-- mangatranslator book=abc part=1/1 source=en target=it -->"
+        XCTAssertEqual(ExternalTranslation.replyInfo(copiedRequest)?.bookKey, "abc")
+        XCTAssertNil(ExternalTranslation.replyInfo("[p001-b01] Ehi"))
+    }
+
+    func testNotesAreReadUntilTheTranslation() {
+        let reply = """
+        <!-- mangatranslator reply book=ab part=1/1 -->
+        # Vagabond 20
+
+        ## Notes
+        - Musashi: male; gives "tu" to Kojiro.
+        - Kojiro: male, deaf.
+
+        ## Translation
+        [p001-b01] Ehi
+        """
+        XCTAssertEqual(ExternalTranslation.notes(fromReply: reply),
+                       "- Musashi: male; gives \"tu\" to Kojiro.\n- Kojiro: male, deaf.")
+        XCTAssertNil(ExternalTranslation.notes(fromReply: "[p001-b01] Ehi"))
+        let noHeading = "## Notes\n- A: male\n[p001-b01] Ciao"
+        XCTAssertEqual(ExternalTranslation.notes(fromReply: noHeading), "- A: male")
+    }
+
+    func testReplyFileName() {
+        XCTAssertEqual(ExternalTranslation.replyFileName(title: "Vol 1: Start", target: .italian),
+                       "Vol 1- Start [ITA reply].md")
+    }
+
+    func testHufIsASound() {
+        XCTAssertTrue(Interjection.isSoundOnly("HUF..."))
+        XCTAssertTrue(Interjection.isSoundOnly("HUFF HUFF"))
+        XCTAssertTrue(TranslationPrompt.system.contains("form of address"))
+    }
+}

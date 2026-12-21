@@ -29,15 +29,26 @@ public enum ExternalTranslation {
     // MARK: - Export
 
     public static func markdown(title: String, bookKey: String, source: Language, target: Language,
-                                pages: [Page], glossary: [String]?, part: Int = 1, parts: Int = 1) -> String {
+                                pages: [Page], glossary: [String]?, part: Int = 1, parts: Int = 1,
+                                seriesNotes: String? = nil) -> String {
         let count = pages.reduce(0) { $0 + $1.balloons.count }
         let partText = parts > 1 ? " (part \(part) of \(parts))" : ""
+        let replyName = replyFileName(title: title, target: target, part: part, parts: parts)
+        let header = replyHeader(bookKey: bookKey, part: part, parts: parts)
         var lines: [String] = [
             "# Translation request: \(title)\(partText)",
             "",
             "<!-- mangatranslator book=\(bookKey) part=\(part)/\(parts) source=\(source.code) target=\(target.code) -->",
             "",
-            "Translate the \(count) speech balloons of this manga from \(source.name) into \(target.name).",
+            "Translate the \(count) speech balloons of this manga from \(source.name) into \(target.name), "
+                + "and deliver the result as a Markdown file named `\(replyName)` (see \"Deliver the translation\" below)."
+        ]
+        if parts > 1 && part > 1 {
+            lines += ["", "This is part \(part) of \(parts) of the same book. Keep every choice made in the earlier parts "
+                      + "(names, forms of address, genders, tone): if they were in this conversation, use them; "
+                      + "otherwise follow the notes below."]
+        }
+        lines += [
             "",
             "## Instructions",
             "",
@@ -54,23 +65,64 @@ public enum ExternalTranslation {
             "- {max N} is the approximate number of characters that fit in the balloon. Stay within it when you can.",
             "- Lines are in reading order, page by page; neighbouring lines are often one conversation."
         ]
-        if glossary != nil {
-            lines.append("- Follow the glossary for names and recurring terms.")
+        if glossary != nil || seriesNotes != nil {
+            lines.append("- Follow the glossary and the notes for names, recurring terms and the choices below.")
         }
         lines += [
             "",
-            "## Reply format",
+            "## Consistency",
             "",
-            "Reply with one line per balloon, in this exact form, and nothing else:",
+            "\(source.name) leaves out things that \(target.name) must state. Decide them once and keep them for the whole book:",
             "",
-            "```",
-            "[pNNN-bMM] the translation",
-            "```",
+            "- **Sentences across balloons:** a sentence split over several balloons is one sentence. "
+                + "Keep agreement, tense and person continuous from one balloon to the next.",
+            "- **Forms of address:** for each pair of characters, choose the form of address "
+                + "(for example informal, plural or polite) the first time they speak to each other, "
+                + "and keep it unless the story clearly changes their relationship.",
+            "- **Singular or plural:** decide whether \"you\" means one person or several from who is present in the scene.",
+            "- **Gender:** work out the gender of the speaker and of the person addressed from the context, "
+                + "make adjectives and participles agree, and keep the same choice for each character.",
+            "- **Tenses:** in dialogue, use the tense a native speaker would use for recent events; "
+                + "keep remote, literary past tenses for narration and captions. "
+                + "Do not change tense within a scene without a reason.",
+            "- **Voice:** each character keeps a recognisable register (rough, polite, archaic, childish) throughout.",
             "",
-            "Use the IDs of the text below (such as [p012-b03]), exactly as written, one line per ID, in the same order. Do not merge or split lines,",
-            "and do not repeat the {max N} or {keep} marks. If the reply is long, you may stop and continue in a",
-            "second message: lines without an ID are ignored."
+            "## Deliver the translation",
+            "",
+            "Create a downloadable Markdown file named `\(replyName)` with:",
+            "",
+            "1. this first line, copied exactly:",
+            "",
+            "   ```",
+            "   \(header)",
+            "   ```",
+            "",
+            "2. a short `## Notes` section: the characters, their gender, the form of address between them, "
+                + "and the names and terms you chose. Write it before translating and follow it.",
+            "3. a `## Translation` section with one line per balloon, in this form:",
+            "",
+            "   ```",
+            "   [pNNN-bMM] the translation",
+            "   ```",
+            "",
+            "Use the IDs of the text below (such as [p012-b03]) exactly as written, one line per ID, in the same order. "
+                + "Do not merge or split lines, and do not copy the {max N} or {keep} marks.",
+            "",
+            "Before delivering, read your translation once more from start to finish and correct agreement "
+                + "(gender and number), tenses and forms of address where they are inconsistent.",
+            "",
+            "If you cannot create files, reply with the same content in a single code block. "
+                + "If it is too long for one message, stop at the end of a line and continue in the next message "
+                + "from the first missing ID."
         ]
+        if let seriesNotes, !seriesNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            lines += ["", "## Notes from earlier volumes", "",
+                      "Choices made when translating earlier volumes of this series. Keep them unless the story changes them.",
+                      ""]
+            lines += seriesNotes.trimmingCharacters(in: .whitespacesAndNewlines)
+                .components(separatedBy: .newlines)
+                .map { $0.hasPrefix("#") ? "#" + $0 : $0 }
+        }
         if let glossary {
             lines += ["", "## Glossary", "",
                       "Names and terms found in the text. Edit before sending: write `keep`, or the translation to use.",
@@ -108,6 +160,71 @@ public enum ExternalTranslation {
         let lines = max(1, (height / (size * 1.15)).rounded(.down))
         let estimate = perLine * lines * 1.25
         return max(10, Int((estimate / 5).rounded()) * 5)
+    }
+
+    /// "Vagabond 20 [ITA reply].md", "… [ITA reply] part 2 of 3.md"
+    public static func replyFileName(title: String, target: Language, part: Int = 1, parts: Int = 1) -> String {
+        let safe = title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        let suffix = parts > 1 ? " part \(part) of \(parts)" : ""
+        return "\(safe) [\(target.fileCode) reply]\(suffix).md"
+    }
+
+    public static func replyHeader(bookKey: String, part: Int = 1, parts: Int = 1) -> String {
+        "<!-- mangatranslator reply book=\(bookKey) part=\(part)/\(parts) -->"
+    }
+
+    public struct ReplyInfo: Equatable, Sendable {
+        public var bookKey: String
+        public var part: Int?
+        public var parts: Int?
+    }
+
+    /// Reads the "mangatranslator … book=KEY part=1/2" comment of a reply
+    /// (or of a request copied back), if there is one.
+    public static func replyInfo(_ text: String) -> ReplyInfo? {
+        for line in text.components(separatedBy: .newlines) where line.contains("mangatranslator") {
+            let fields = line.split(whereSeparator: { $0 == " " || $0 == "\t" })
+            var key: String?
+            var part: Int?
+            var parts: Int?
+            for field in fields {
+                if field.hasPrefix("book=") {
+                    let value = field.dropFirst(5).filter { $0.isHexDigit }
+                    if !value.isEmpty { key = String(value) }
+                } else if field.hasPrefix("part=") {
+                    let numbers = field.dropFirst(5).split(separator: "/").compactMap { Int($0) }
+                    if numbers.count == 2 { part = numbers[0]; parts = numbers[1] }
+                }
+            }
+            if let key { return ReplyInfo(bookKey: key, part: part, parts: parts) }
+        }
+        return nil
+    }
+
+    /// The "## Notes" section of a reply: characters, forms of address and
+    /// chosen terms, kept for the next volumes of the series.
+    public static func notes(fromReply text: String) -> String? {
+        var collecting = false
+        var collected: [String] = []
+        for line in text.components(separatedBy: .newlines) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("#") {
+                let heading = trimmed.drop(while: { $0 == "#" }).trimmingCharacters(in: .whitespaces).lowercased()
+                if collecting { break }
+                collecting = heading.hasPrefix("notes")
+                continue
+            }
+            if collecting {
+                if trimmed.hasPrefix("["), let close = trimmed.firstIndex(of: "]"),
+                   BalloonID.canonical(String(trimmed[trimmed.index(after: trimmed.startIndex)..<close])) != nil {
+                    break
+                }
+                if trimmed.hasPrefix("```") { continue }
+                collected.append(line)
+            }
+        }
+        let notes = collected.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        return notes.isEmpty ? nil : notes
     }
 
     // MARK: - Import

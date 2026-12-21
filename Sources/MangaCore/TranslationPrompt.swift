@@ -19,6 +19,10 @@ public enum TranslationPrompt {
                 + "(for example \"AUHH...\", \"UGH!\", \"HMM\", \"HA HA\") exactly as they are, "
                 + "or use the usual \(target.name) spelling of the same sound. Never invent a word for them.",
             "The lines are numbered in reading order; translate each one with its neighbours in mind.",
+            "A sentence split over several lines is one sentence: keep agreement, tense and person continuous.",
+            "Keep the same form of address between the same characters, decide from the scene whether \"you\" "
+                + "means one person or several, and make adjectives agree with the speaker's gender.",
+            "In dialogue use the tense a native speaker would use; keep literary past tenses for narration.",
             "Be concise: the translation must fit in the same speech balloon as the original.",
             "Do not add notes or explanations.",
             "Reply only with a JSON object that maps each number to its \(target.name) translation, "
