@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 struct MainView: View {
     @EnvironmentObject private var model: AppModel
-    @AppStorage(SettingsKey.autoStartOllama) private var autoStartOllama = true
+    @AppStorage(SettingsKey.autoStartOllama) private var autoStartOllama = false
     @State private var isTargeted = false
 
     var body: some View {

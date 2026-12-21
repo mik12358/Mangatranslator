@@ -42,7 +42,7 @@ enum SettingsKey {
         overwrite: false,
         outputFolder: "",
         samplesFolder: "",
-        autoStartOllama: true,
+        autoStartOllama: false,
         sourceLanguage: "en",
         targetLanguage: "it",
         keepSounds: true,

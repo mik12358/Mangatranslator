@@ -87,10 +87,10 @@ final class CompareModel: ObservableObject {
         let client = OllamaClient(baseURL: settings.ollamaURL)
         let processor = PageProcessor(settings: settings, client: client)
 
-        status = "Starting Ollama…"
-        await app.startOllama()
+        status = "Checking Ollama…"
+        await app.prepareOllama()
         guard case .ready = app.ollamaState else {
-            status = "Ollama is not responding."
+            status = "Ollama is not running. Click Start Ollama in the main window, then compare again."
             return
         }
         if let missing = models.first(where: { !app.isInstalled($0) }) {

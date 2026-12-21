@@ -4,7 +4,7 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
     @AppStorage(SettingsKey.ollamaURL) private var ollamaURL = "http://127.0.0.1:11434"
-    @AppStorage(SettingsKey.autoStartOllama) private var autoStartOllama = true
+    @AppStorage(SettingsKey.autoStartOllama) private var autoStartOllama = false
     @AppStorage(SettingsKey.model) private var modelName = SettingsKey.defaultModel
     @AppStorage(SettingsKey.fontName) private var fontName = "AvenirNextCondensed-DemiBold"
     @AppStorage(SettingsKey.uppercase) private var uppercase = true
@@ -34,7 +34,9 @@ struct SettingsView: View {
         Form {
             Section("Ollama") {
                 TextField("Address", text: $ollamaURL)
-                Toggle("Start Ollama when the app opens", isOn: $autoStartOllama)
+                Toggle("Start Ollama automatically (when the app opens and when a translation needs it)",
+                       isOn: $autoStartOllama)
+                    .help("When off, Ollama starts only when you click Start Ollama.")
                 TextField("Model", text: $modelName)
                 Toggle("Give the model the previous page's lines as context", isOn: $useContext)
                 Toggle("Leave sounds as they are (grunts, sighs, laughs such as “AUHH…”, “HMM”, “HA HA”)",

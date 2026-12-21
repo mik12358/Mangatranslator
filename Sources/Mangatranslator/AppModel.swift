@@ -295,6 +295,19 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Before work that needs the model: starts Ollama only if the user
+    /// allowed it in Settings; otherwise just checks whether it is running.
+    func prepareOllama() async {
+        if UserDefaults.standard.bool(forKey: SettingsKey.autoStartOllama) {
+            await startOllama()
+        } else {
+            await refreshStatus()
+            if !ollamaStateIsReady {
+                ollamaMessage = "Ollama is not running. Click Start Ollama, then try again."
+            }
+        }
+    }
+
     func startOllama() async {
         ollamaState = .starting
         ollamaMessage = "Starting Ollama…"
@@ -723,12 +736,12 @@ final class AppModel: ObservableObject {
         }
         var modelReady = false
         if needsModel {
-            await startOllama()
+            await prepareOllama()
             if case .ready = ollamaState, isInstalled(settings.model) { modelReady = true }
             if !modelReady {
                 let reason = ollamaStateIsReady
                     ? "The model \(settings.model) is not installed in Ollama. Download it before starting."
-                    : "Ollama is not responding at \(settings.ollamaURL.absoluteString)."
+                    : "Ollama is not running at \(settings.ollamaURL.absoluteString): click Start Ollama, then try again."
                 if queued.contains(where: { $0.task == .translate }) {
                     log.add(.error, reason + " Nothing was translated.")
                     return
