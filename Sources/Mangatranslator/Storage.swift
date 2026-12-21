@@ -139,10 +139,36 @@ enum ExportStore {
 
     /// The newest export of the same PDF path, for a PDF changed since export.
     static func load(pdfPath: String) -> ExportManifest? {
+        all().filter { $0.pdfPath == pdfPath }.max { $0.created < $1.created }
+    }
+
+    /// Every export kept on this Mac, newest first.
+    static func all() -> [ExportManifest] {
         let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
-        return folders.compactMap { load(bookKey: $0.lastPathComponent) }
-            .filter { $0.pdfPath == pdfPath }
-            .max { $0.created < $1.created }
+        return folders.compactMap { load(bookKey: $0.lastPathComponent) }.sorted { $0.created > $1.created }
+    }
+
+    /// Forgets an export and the reply lines received for it. The Markdown
+    /// files given to the LLM are left where they are.
+    static func remove(bookKey: String) throws {
+        try FileManager.default.removeItem(at: root.appendingPathComponent(bookKey, isDirectory: true))
+    }
+}
+
+/// The book list, kept between launches.
+enum ListStore {
+    static var url: URL { AppFolders.support.appendingPathComponent("list.json") }
+
+    static func load() -> SavedList? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(SavedList.self, from: data)
+    }
+
+    static func save(_ list: SavedList) throws {
+        try FileManager.default.createDirectory(at: AppFolders.support, withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(list).write(to: url, options: .atomic)
     }
 }
 

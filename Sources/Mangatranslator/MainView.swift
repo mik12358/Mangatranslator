@@ -32,7 +32,7 @@ struct MainView: View {
             let replies = urls.filter { ["md", "markdown", "txt"].contains($0.pathExtension.lowercased()) }
             let books = urls.filter { !replies.contains($0) }
             if !books.isEmpty { model.add(books) }
-            if !replies.isEmpty { model.importDroppedReplies(replies) }
+            if !replies.isEmpty { model.importReplies(replies) }
             return true
         } isTargeted: { isTargeted = $0 }
         .alert(item: $model.pendingImport) { pending in
@@ -278,6 +278,35 @@ struct OutputFolderRow: View {
 }
 
 // MARK: - Books
+
+/// Lets the user pick reply files of an external LLM; each goes to the
+/// exported book it belongs to, which is added back to the list if needed.
+@MainActor
+func chooseReplies(model: AppModel) {
+    let panel = NSOpenPanel()
+    panel.allowedContentTypes = [.plainText, .text]
+        + ["md", "markdown"].compactMap { UTType(filenameExtension: $0) }
+    panel.allowsMultipleSelection = true
+    panel.message = "Choose the external LLM's replies (one or more files, for one or more books)"
+    panel.prompt = "Import"
+    if panel.runModal() == .OK, !panel.urls.isEmpty {
+        model.importReplies(panel.urls)
+    }
+}
+
+/// Lets the user pick the reply files of an external LLM for an exported book.
+@MainActor
+func chooseReply(forExport summary: AppModel.ExportSummary, model: AppModel) {
+    let panel = NSOpenPanel()
+    panel.allowedContentTypes = [.plainText, .text]
+        + ["md", "markdown"].compactMap { UTType(filenameExtension: $0) }
+    panel.allowsMultipleSelection = true
+    panel.message = "Choose the external LLM's reply for “\(summary.title)” (one or more files)"
+    panel.prompt = "Import"
+    if panel.runModal() == .OK, !panel.urls.isEmpty {
+        model.importReplies(panel.urls, forBookKey: summary.bookKey)
+    }
+}
 
 /// Lets the user pick the reply files of an external LLM for a book.
 @MainActor

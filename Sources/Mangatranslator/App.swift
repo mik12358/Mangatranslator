@@ -4,6 +4,7 @@ import SwiftUI
 enum WindowID {
     static let logs = "logs"
     static let compare = "compare"
+    static let exports = "exports"
 }
 
 @main
@@ -35,6 +36,12 @@ struct MangatranslatorApp: App {
         }
         .defaultSize(width: 1200, height: 800)
 
+        Window("Exports", id: WindowID.exports) {
+            ExportsView()
+                .environmentObject(model)
+        }
+        .defaultSize(width: 900, height: 520)
+
         Window("Logs", id: WindowID.logs) {
             LogsView()
         }
@@ -55,6 +62,9 @@ struct AppCommands: Commands {
         CommandGroup(after: .newItem) {
             Button("Add PDFs or Folders…") { MainView.choose(into: model) }
                 .keyboardShortcut("o")
+            Button("Import Translation…") { chooseReplies(model: model) }
+                .keyboardShortcut("i")
+                .disabled(model.isRunning)
         }
         CommandMenu("Translate") {
             Button("Translate Selected") { model.translate(model.selection) }
@@ -67,6 +77,8 @@ struct AppCommands: Commands {
                 .keyboardShortcut(".", modifiers: [.command])
                 .disabled(!model.isRunning)
             Divider()
+            Button("Exports") { openWindow(id: WindowID.exports) }
+                .keyboardShortcut("e", modifiers: [.command, .shift])
             Button("Compare Models…") { openWindow(id: WindowID.compare) }
                 .keyboardShortcut("k", modifiers: [.command, .shift])
             Button("Show Logs") { openWindow(id: WindowID.logs) }

@@ -117,7 +117,10 @@ final class AppModel: ObservableObject {
     /// Pages kept for review across all books; older books are dropped first.
     static let reviewPageLimit = 400
 
-    @Published var jobs: [Job] = []
+    @Published var jobs: [Job] = [] {
+        didSet { if !restoring { saveList() } }
+    }
+    private var restoring = false
     @Published var reviewBooks: [ReviewBook] = []
     @Published var reviewBookID: Job.ID?
     @Published var reviewPageIndex = 0
@@ -158,6 +161,76 @@ final class AppModel: ObservableObject {
         self.log = log
         UserDefaults.standard.register(defaults: SettingsKey.defaults)
         sourceLanguages = Language.sources(recognitionLanguages: TextRecognizer.supportedLanguages())
+        restoreList()
+        refreshExports()
+    }
+
+    // MARK: - Saved list
+
+    private func saveList() {
+        let books = jobs.map { job -> SavedBook in
+            switch job.status {
+            case .idle, .queued:
+                return SavedBook(path: job.url.path, scope: job.scope, state: .idle)
+            case .running, .cancelled:
+                return SavedBook(path: job.url.path, scope: job.scope, state: .cancelled)
+            case let .done(url):
+                return SavedBook(path: job.url.path, scope: job.scope, state: .done, outputPath: url.path)
+            case let .skipped(url):
+                return SavedBook(path: job.url.path, scope: job.scope, state: .skipped, outputPath: url.path)
+            case let .exported(url):
+                return SavedBook(path: job.url.path, scope: job.scope, state: .exported, outputPath: url.path)
+            case let .failed(message):
+                return SavedBook(path: job.url.path, scope: job.scope, state: .failed, message: message)
+            }
+        }
+        do {
+            try ListStore.save(SavedList(books: books))
+        } catch {
+            log.add(.warning, "The book list could not be saved: \(error.localizedDescription)")
+        }
+    }
+
+    /// Puts back the books of the last session, with their pages and state.
+    private func restoreList() {
+        guard let saved = ListStore.load(), !saved.books.isEmpty else { return }
+        restoring = true
+        defer {
+            restoring = false
+            saveList()
+        }
+        var missing: [String] = []
+        for book in saved.books {
+            let url = URL(fileURLWithPath: book.path)
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                missing.append(url.lastPathComponent)
+                continue
+            }
+            add([url])
+            guard let index = jobs.firstIndex(where: { $0.url.standardizedFileURL == url.standardizedFileURL }) else { continue }
+            jobs[index].scope = book.scope
+            jobs[index].resumablePages = workFolder(for: jobs[index]).donePages()
+            let output = book.outputPath.map { URL(fileURLWithPath: $0) }
+            switch book.state {
+            case .idle:
+                break
+            case .cancelled:
+                jobs[index].status = .cancelled
+            case .done, .skipped:
+                if let output, FileManager.default.fileExists(atPath: output.path) {
+                    jobs[index].status = book.state == .done ? .done(output) : .skipped(output)
+                }
+            case .exported:
+                if jobs[index].hasExport { jobs[index].status = .exported(output ?? AppFolders.defaultExports) }
+            case .failed:
+                jobs[index].status = .failed(book.message ?? "Failed")
+            }
+        }
+        log.add(.info, "Restored \(jobs.count) book\(jobs.count == 1 ? "" : "s") from the last session.")
+        if !missing.isEmpty {
+            log.add(.warning, "No longer found, removed from the list: "
+                    + missing.map { "“\($0)”" }.joined(separator: ", ") + ".")
+        }
     }
 
     var settings: PipelineSettings { PipelineSettings.current() }
@@ -561,11 +634,12 @@ final class AppModel: ObservableObject {
         if unknown > 0 { line += " \(unknown) lines had IDs that are not in this book and were ignored." }
         log.add(coverage.isComplete ? .info : .warning, line)
         jobs[index].received = coverage
+        refreshExports()
 
         if coverage.isNearlyComplete {
             applyReceived(id)
         } else {
-            jobs[index].status = .exported(AppFolders.defaultExports)
+            jobs[index].status = .exported(Self.exportFolder(of: manifest))
             pendingImport = PendingImport(jobID: id, title: job.title, coverage: coverage)
         }
     }
@@ -601,6 +675,7 @@ final class AppModel: ObservableObject {
             jobs[index].received = nil
             log.add(.info, "Cleared the imported lines of “\(jobs[index].title)”.")
         }
+        refreshExports()
     }
 
     private func manifest(for job: Job) -> ExportManifest? {
@@ -612,91 +687,168 @@ final class AppModel: ObservableObject {
         return nil
     }
 
-    /// Reply files dropped on the window go to the book they belong to:
-    /// the book named in their first line; otherwise the book of another
-    /// file in the same drop, a book whose reply name the file name matches,
-    /// or the exported book whose balloon IDs the file uses.
+    /// Reply files (dropped on the window or chosen from File › Import
+    /// Translation) go to the book they belong to, among all the books
+    /// exported on this Mac: the book named in their first line; otherwise a
+    /// book whose reply name the file name matches, or the book whose balloon
+    /// IDs the file uses; otherwise the book of the other files chosen with
+    /// it. A book that is not in the list is added back.
     @discardableResult
-    func importDroppedReplies(_ files: [URL]) -> [URL] {
-        struct Candidate {
-            let file: URL
-            let text: String
-            let key: String?
-        }
-        var candidates: [Candidate] = []
-        var unreadable: [URL] = []
-        for file in files.sorted(by: { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }) {
+    func importReplies(_ files: [URL]) -> [URL] {
+        let manifests = ExportStore.all()
+        // One candidate per PDF: the newest export.
+        var seen = Set<String>()
+        let candidates = manifests.filter { seen.insert($0.pdfPath).inserted }.map(\.candidate)
+
+        var byKey: [String: [URL]] = [:]
+        var unclear: [URL] = []
+        var unmatched: [URL] = []
+        let sorted = files.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        for file in sorted {
             guard let text = try? String(contentsOf: file, encoding: .utf8) else {
-                unreadable.append(file)
+                log.add(.error, "“\(file.lastPathComponent)” could not be read as text.")
                 continue
             }
-            candidates.append(Candidate(file: file, text: text, key: ExternalTranslation.replyInfo(text)?.bookKey))
-        }
-
-        func job(forKey key: String) -> Job? {
-            if let job = jobs.first(where: { $0.bookKey == key }) { return job }
-            guard let path = ExportStore.load(bookKey: key)?.pdfPath else { return nil }
-            if let job = jobs.first(where: { $0.url.standardizedFileURL.path == path }) { return job }
-            add([URL(fileURLWithPath: path)])
-            return jobs.first(where: { $0.url.standardizedFileURL.path == path })
-        }
-
-        var byJob: [Job.ID: [URL]] = [:]
-        var headed = Set<Job.ID>()
-        var leftover: [Candidate] = []
-        for candidate in candidates {
-            if let key = candidate.key, let found = job(forKey: key) {
-                byJob[found.id, default: []].append(candidate.file)
-                headed.insert(found.id)
+            if let key = ExternalTranslation.replyInfo(text)?.bookKey, ExportStore.load(bookKey: key) != nil {
+                byKey[key, default: []].append(file)
+            } else if let key = ExternalTranslation.matchBook(fileName: file.lastPathComponent, text: text,
+                                                              candidates: candidates) {
+                byKey[key, default: []].append(file)
             } else {
-                leftover.append(candidate)
+                unclear.append(file)
             }
         }
-
-        let exported = jobs.compactMap { job -> (Job, ExportManifest)? in
-            guard let manifest = ExportStore.load(bookKey: job.bookKey) else { return nil }
-            return (job, manifest)
+        if byKey.count == 1, let key = byKey.keys.first {
+            byKey[key, default: []] += unclear
+        } else {
+            unmatched = unclear
         }
-        var unmatched = unreadable
-        for candidate in leftover {
-            var target: Job?
-            if headed.count == 1, let id = headed.first {
-                target = jobs.first { $0.id == id }
-            }
-            if target == nil {
-                let named = exported.filter { job, manifest in
-                    ExternalTranslation.fileNameMatches(candidate.file.lastPathComponent, title: manifest.title,
-                                                        target: Language.with(code: manifest.targetCode) ?? .italian)
-                }
-                if named.count == 1 { target = named[0].0 }
-            }
-            if target == nil {
-                let replyIDs = Set(ExternalTranslation.parseReply(candidate.text).keys)
-                let scored = exported.map { ($0.0, ExternalTranslation.overlap(replyIDs: replyIDs,
-                                                                             bookIDs: ExportStore.ids($0.1).all)) }
-                    .filter { $0.1 >= 0.9 }
-                if scored.count == 1 { target = scored[0].0 }
-            }
-            if let target {
-                byJob[target.id, default: []].append(candidate.file)
-            } else {
-                unmatched.append(candidate.file)
-            }
-        }
-
         if !unmatched.isEmpty {
             log.add(.warning, unmatched.map { "“\($0.lastPathComponent)”" }.joined(separator: ", ")
-                    + ": could not tell which book this reply belongs to. Use Import… on the book's row instead.")
+                    + ": could not tell which book this reply belongs to. Use Import… on the book's row, "
+                    + "or in the Exports window (Translate › Exports).")
         }
-        for (id, files) in byJob {
-            if isRunning {
-                log.add(.warning, "A run is in progress: import the reply for "
-                        + "“\(jobs.first { $0.id == id }?.title ?? "")” when it has finished.")
-                continue
-            }
-            importTranslation(for: id, files: files)
+        if manifests.isEmpty && !files.isEmpty {
+            log.add(.error, "No book has been exported on this Mac, so there is nothing to import the reply into.")
+        }
+        for (key, files) in byKey.sorted(by: { $0.key < $1.key }) {
+            importReplies(files, forBookKey: key)
         }
         return unmatched
+    }
+
+    /// Imports reply files into an exported book, adding it back to the list if needed.
+    func importReplies(_ files: [URL], forBookKey key: String) {
+        guard let manifest = ExportStore.load(bookKey: key) else { return }
+        guard !isRunning else {
+            log.add(.warning, "A run is in progress: import the reply for “\(manifest.title)” when it has finished.")
+            return
+        }
+        guard let job = job(for: manifest) else { return }
+        importTranslation(for: job.id, files: files)
+    }
+
+    /// The list entry of an exported book; the book is added back when missing.
+    @discardableResult
+    func job(for manifest: ExportManifest) -> Job? {
+        if let job = jobs.first(where: { $0.bookKey == manifest.bookKey || $0.url.standardizedFileURL.path == manifest.pdfPath }) {
+            return job
+        }
+        let url = URL(fileURLWithPath: manifest.pdfPath)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            log.add(.error, "The PDF of “\(manifest.title)” is no longer at \(manifest.pdfPath). "
+                    + "Put it back there to apply the translation.")
+            return nil
+        }
+        add([url])
+        guard let index = jobs.firstIndex(where: { $0.url.standardizedFileURL.path == manifest.pdfPath }) else { return nil }
+        if jobs[index].status == .idle { jobs[index].status = .exported(Self.exportFolder(of: manifest)) }
+        log.add(.info, "Added “\(manifest.title)” back to the list.")
+        return jobs[index]
+    }
+
+    static func exportFolder(of manifest: ExportManifest) -> URL {
+        guard let first = manifest.exportFiles?.first else { return AppFolders.defaultExports }
+        return URL(fileURLWithPath: first).deletingLastPathComponent()
+    }
+
+    // MARK: - Exports
+
+    /// An export kept on this Mac, for the Exports window.
+    struct ExportSummary: Identifiable, Equatable {
+        var id: String { bookKey }
+        let bookKey: String
+        let title: String
+        let created: Date
+        let pdfPath: String
+        let pdfExists: Bool
+        let scopeLabel: String
+        let target: String
+        let balloons: Int
+        let coverage: ExternalTranslation.Coverage
+        let files: [URL]
+        /// A newer export of the same PDF exists.
+        let superseded: Bool
+    }
+
+    @Published var exports: [ExportSummary] = []
+
+    func refreshExports() {
+        var seen = Set<String>()
+        exports = ExportStore.all().map { manifest in
+            let replies = ExportStore.replies(bookKey: manifest.bookKey)
+            let files = (manifest.exportFiles ?? []).map { URL(fileURLWithPath: $0) }
+                .filter { FileManager.default.fileExists(atPath: $0.path) }
+            return ExportSummary(
+                bookKey: manifest.bookKey, title: manifest.title, created: manifest.created,
+                pdfPath: manifest.pdfPath, pdfExists: FileManager.default.fileExists(atPath: manifest.pdfPath),
+                scopeLabel: manifest.scopeLabel,
+                target: Language.with(code: manifest.targetCode)?.name ?? manifest.targetCode,
+                balloons: manifest.wantedIDs.count,
+                coverage: ExternalTranslation.coverage(wanted: manifest.wantedIDs, replies: replies),
+                files: files, superseded: !seen.insert(manifest.pdfPath).inserted)
+        }
+    }
+
+    /// Shows the Markdown files of an export in the Finder.
+    func showFiles(of summary: ExportSummary) {
+        if summary.files.isEmpty {
+            let folder = ExportStore.load(bookKey: summary.bookKey).map(Self.exportFolder(of:)) ?? AppFolders.defaultExports
+            if FileManager.default.fileExists(atPath: folder.path) {
+                NSWorkspace.shared.open(folder)
+            } else {
+                log.add(.warning, "The exported files of “\(summary.title)” are no longer on disk.")
+            }
+        } else {
+            NSWorkspace.shared.activateFileViewerSelecting(summary.files)
+        }
+    }
+
+    func addToList(_ summary: ExportSummary) {
+        guard let manifest = ExportStore.load(bookKey: summary.bookKey) else { return }
+        if let job = job(for: manifest) { selection = [job.id] }
+    }
+
+    /// Forgets exports and the lines received for them.
+    func deleteExports(_ keys: Set<String>) {
+        for key in keys {
+            let title = ExportStore.load(bookKey: key)?.title ?? key
+            do {
+                try ExportStore.remove(bookKey: key)
+                log.add(.info, "Deleted the export of “\(title)”. The Markdown files were left where they are.")
+            } catch {
+                log.add(.error, "The export of “\(title)” could not be deleted: \(error.localizedDescription)")
+            }
+        }
+        for index in jobs.indices where keys.contains(jobs[index].bookKey) {
+            jobs[index].hasExport = ExportStore.load(bookKey: jobs[index].bookKey) != nil
+                || ExportStore.load(pdfPath: jobs[index].url.standardizedFileURL.path) != nil
+            if !jobs[index].hasExport {
+                jobs[index].received = nil
+                if case .exported = jobs[index].status { jobs[index].status = .idle }
+            }
+        }
+        refreshExports()
     }
 
     private func startRun() {
@@ -772,10 +924,12 @@ final class AppModel: ObservableObject {
             if case let .export(options) = job.task {
                 setStatus(id, .running)
                 do {
-                    let manifest = try await pipeline.export(pdf: job.url, bookKey: job.bookKey, scope: job.scope,
+                    var manifest = try await pipeline.export(pdf: job.url, bookKey: job.bookKey, scope: job.scope,
                                                              events: events)
-                    try ExportStore.save(manifest)
                     let files = try writeExport(manifest, options: options, settings: settings)
+                    manifest.exportFiles = files.map(\.path)
+                    try ExportStore.save(manifest)
+                    refreshExports()
                     setStatus(id, .exported(options.folder))
                     if let index = jobs.firstIndex(where: { $0.id == id }) {
                         jobs[index].hasExport = true
