@@ -177,6 +177,29 @@ Asked by Michele on 21 December 2026, after reading a real export (Vagabond volu
 6. **Parts:** from part 2 on, the request tells the LLM to keep the choices of the earlier parts. The export window advises giving all the parts in the same conversation.
 7. **HUF** (and PUF) are sounds, left as they are; "HUFF" and longer forms are recognised too.
 
+## M9 — Replies split into several files ✅
+
+Asked by Michele on 21 December 2026: Claude tends to split the reply for one book into two or more files. Published in release 0.0.4.
+
+1. **Lines are collected per book.** The lines of every imported reply file are kept with the export (`Exports/<book>/replies.json`). Each new file adds to them; a later line for the same balloon wins. The log says how many lines were new or replaced and how many balloons are now translated.
+2. **Wait or apply.** When balloons are still missing after an import, the app asks:
+   - **Wait for the Rest:** the book's row shows "N of M received", with an **Apply** button;
+   - **Apply Now:** missing balloons are translated locally, or keep their text.
+
+   A reply that is nearly complete is applied without asking: at most 5% of the balloons, or 3, missing. **Clear Imported Lines** forgets the received lines, and a new export also starts a new reply.
+3. **Files without the header line**, dropped on the window, are matched in this order:
+   - another file of the same drop that has the header;
+   - a file name like the expected reply name (spaces and punctuation ignored);
+   - an exported book in the list whose balloon IDs cover at least 90% of the file's IDs.
+
+   Otherwise the log asks to use **Import…** on the book's row.
+4. **Instructions:** the request tells the LLM how to split a reply:
+   - files named `… [ITA reply] - continued 2.md` and so on;
+   - the same first line in every file;
+   - each file continues from the first ID not yet delivered;
+   - the Notes go in the first file only.
+5. **Core:** `ExternalTranslation.merge`, `coverage`, `fileNameMatches` and `overlap`, with tests.
+
 ## Later ideas (not scheduled; each needs Michele's approval)
 
 - A **TranslateGemma** engine that translates one balloon at a time with its fixed prompt. It is worth doing only if the M4 comparison shows a clear gain.

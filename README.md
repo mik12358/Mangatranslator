@@ -68,6 +68,7 @@ Books that are already translated are skipped; you can change this in Settings. 
    The request also gives rules for consistent agreement, tenses and forms of address. Long books can be split into parts; give all the parts in the same conversation.
 3. **Import the reply.** Drop the reply file on the window, or use **Import…** on the book's row.
    - Lines without a valid ID are ignored, and the app reports how many balloons it found.
+   - If the LLM splits its reply into several files, import or drop them all, together or one at a time: they are added up. While balloons are missing, the app asks whether to wait for the rest or apply now, and the book's row shows how many were received.
    - Missing balloons are translated with the local model; this can be turned off in Settings.
    - The reply's notes are saved for the series (the folder of the PDF) and added to the next volume's export.
 
