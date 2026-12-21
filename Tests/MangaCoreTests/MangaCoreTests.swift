@@ -667,7 +667,7 @@ final class SavedListTests: XCTestCase {
         let candidates = [vol20, vol21]
         // Header line.
         XCTAssertEqual(ExternalTranslation.matchBook(
-            fileName: "x.md", text: "<!-- mangatranslator reply book=k21 part=1/1 -->\n[p001-b01] Ciao",
+            fileName: "x.md", text: "<!-- mangatranslator reply book=a21 part=1/1 -->\n[p001-b01] Ciao",
             candidates: candidates), "a21")
         // File name.
         XCTAssertEqual(ExternalTranslation.matchBook(
