@@ -109,6 +109,9 @@ public struct ExportManifest: Codable, Equatable, Sendable {
     public var longSide: Double
     public var pages: [ExportPage]
     public var created: Date
+    /// The Markdown files written for the external LLM (absent in exports
+    /// made before 0.0.6).
+    public var exportFiles: [String]?
 
     public init(bookKey: String, title: String, pdfPath: String, sourceCode: String, targetCode: String,
                 scopeLabel: String, longSide: Double, pages: [ExportPage], created: Date = Date()) {
@@ -124,6 +127,19 @@ public struct ExportManifest: Codable, Equatable, Sendable {
     }
 
     public var balloonCount: Int { pages.reduce(0) { $0 + $1.balloons.count } }
+
+    /// The balloon IDs a reply should translate (sounds excluded).
+    public var wantedIDs: Set<String> {
+        Set(pages.flatMap(\.balloons).filter { $0.kind != .sound }.map(\.id))
+    }
+
+    public var allIDs: Set<String> { Set(pages.flatMap(\.balloons).map(\.id)) }
+
+    /// What `ExternalTranslation.matchBook` needs to recognise a reply.
+    public var candidate: ExportCandidate {
+        ExportCandidate(bookKey: bookKey, title: title,
+                        target: Language.with(code: targetCode) ?? .italian, ids: allIDs)
+    }
 }
 
 /// A finished page of a book being translated, kept so that an interrupted

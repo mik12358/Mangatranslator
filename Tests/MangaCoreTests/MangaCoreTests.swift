@@ -647,3 +647,71 @@ final class SplitReplyTests: XCTestCase {
         XCTAssertTrue(text.contains("Every file starts with the same first line"))
     }
 }
+
+final class SavedListTests: XCTestCase {
+    func testRoundTrip() throws {
+        let list = SavedList(books: [
+            SavedBook(path: "/a.pdf", scope: .all, state: .done, outputPath: "/a [ITA].cbz"),
+            SavedBook(path: "/b.pdf", scope: .range(first: 3, last: 9), state: .exported, outputPath: "/exports"),
+            SavedBook(path: "/c.pdf", scope: .sample(percent: 10), state: .failed, message: "boom")
+        ])
+        let decoded = try JSONDecoder().decode(SavedList.self, from: JSONEncoder().encode(list))
+        XCTAssertEqual(decoded, list)
+    }
+
+    func testMatchBook() {
+        let vol20 = ExportCandidate(bookKey: "k20", title: "Vagabond 20", target: .italian,
+                                    ids: ["p001-b01", "p001-b02", "p002-b01"])
+        let vol21 = ExportCandidate(bookKey: "k21", title: "Vagabond 21", target: .italian,
+                                    ids: ["p001-b01", "p005-b01"])
+        let candidates = [vol20, vol21]
+        // Header line.
+        XCTAssertEqual(ExternalTranslation.matchBook(
+            fileName: "x.md", text: "<!-- mangatranslator reply book=k21 part=1/1 -->\n[p001-b01] Ciao",
+            candidates: candidates), "k21")
+        // File name.
+        XCTAssertEqual(ExternalTranslation.matchBook(
+            fileName: "Vagabond_20_ITA_reply - continued 2.md", text: "[p001-b01] Ciao", candidates: candidates), "k20")
+        // Balloon IDs only.
+        XCTAssertEqual(ExternalTranslation.matchBook(
+            fileName: "reply.md", text: "[p001-b02] A\n[p002-b01] B", candidates: candidates), "k20")
+        // Ambiguous: both books have p001-b01.
+        XCTAssertNil(ExternalTranslation.matchBook(fileName: "reply.md", text: "[p001-b01] A", candidates: candidates))
+        // Unknown header falls back to the other rules.
+        XCTAssertEqual(ExternalTranslation.matchBook(
+            fileName: "reply.md", text: "<!-- mangatranslator reply book=zz -->\n[p005-b01] A", candidates: candidates), "k21")
+    }
+}
+
+final class ExportManifestFilesTests: XCTestCase {
+    private func manifest() -> ExportManifest {
+        let block = TextBlock(lines: [TextLine(text: "HI", rect: CGRect(x: 1, y: 2, width: 30, height: 10))],
+                              rect: CGRect(x: 1, y: 2, width: 30, height: 10), text: "HI", lineHeight: 10)
+        let page = ExportPage(pageNumber: 1, width: 100, height: 150, balloons: [
+            BalloonRecord(id: "p001-b01", block: block, kind: .translated),
+            BalloonRecord(id: "p001-b02", block: block, kind: .sound)
+        ])
+        return ExportManifest(bookKey: "k", title: "Vagabond 20", pdfPath: "/v.pdf", sourceCode: "en",
+                              targetCode: "it", scopeLabel: "All pages", longSide: 2000, pages: [page],
+                              created: Date(timeIntervalSince1970: 0))
+    }
+
+    func testOldManifestsStillDecode() throws {
+        let old = manifest()
+        let data = try JSONEncoder().encode(old)
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("exportFiles"))
+        XCTAssertNil(try JSONDecoder().decode(ExportManifest.self, from: data).exportFiles)
+
+        var new = old
+        new.exportFiles = ["/Exports/Vagabond 20.md"]
+        XCTAssertEqual(try JSONDecoder().decode(ExportManifest.self, from: JSONEncoder().encode(new)), new)
+    }
+
+    func testIDsAndCandidate() {
+        let m = manifest()
+        XCTAssertEqual(m.wantedIDs, ["p001-b01"])
+        XCTAssertEqual(m.allIDs, ["p001-b01", "p001-b02"])
+        XCTAssertEqual(m.candidate.target, .italian)
+        XCTAssertEqual(m.candidate.ids, m.allIDs)
+    }
+}

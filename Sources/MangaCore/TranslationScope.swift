@@ -56,3 +56,37 @@ public enum TranslationScope: Equatable, Hashable, Sendable {
 
     static func clamp(_ percent: Int) -> Int { max(1, min(100, percent)) }
 }
+
+extension TranslationScope: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case type, first, last, percent
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        switch try container.decode(String.self, forKey: .type) {
+        case "range":
+            self = .range(first: try container.decode(Int.self, forKey: .first),
+                          last: try container.decode(Int.self, forKey: .last))
+        case "sample":
+            self = .sample(percent: try container.decode(Int.self, forKey: .percent))
+        default:
+            self = .all
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .all:
+            try container.encode("all", forKey: .type)
+        case let .range(first, last):
+            try container.encode("range", forKey: .type)
+            try container.encode(first, forKey: .first)
+            try container.encode(last, forKey: .last)
+        case let .sample(percent):
+            try container.encode("sample", forKey: .type)
+            try container.encode(percent, forKey: .percent)
+        }
+    }
+}
