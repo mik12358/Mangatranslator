@@ -58,6 +58,15 @@ Partial translations (page ranges and samples) go to the samples folder (default
 
 Books that are already translated are skipped; you can change this in Settings. Each CBZ is written to a temporary file and renamed only when it is complete, so an interrupted run never leaves a half-written file in the library.
 
+**Translating with an external LLM** (for example Claude). A large model that sees the whole book keeps names and voices consistent.
+1. Choose **Export for External LLM…** from a book's context menu. The app reads the text and writes a Markdown file with instructions, an optional glossary, and every balloon with an ID such as `[p012-b03]` and a length hint. Only the text leaves the Mac, never the images.
+2. Give the file to the LLM and save its reply as a text file. Long books can be split into several files.
+3. Choose **Import…** on the book's row. Lines without a valid ID are ignored, the app reports how many balloons it found, and missing balloons are translated with the local model (this can be turned off in Settings).
+
+**Interrupted books.** Each finished page is kept. Translating the same book again with the same settings continues where it stopped; **Start Over** in the context menu discards the kept pages.
+
+**Output.** CBZ, PDF or both (Settings › Output).
+
 **Activity logs.** Each book run is logged to `~/Library/Logs/Mangatranslator/`. Open them with Translate › Show Logs.
 
 **Compare Models** (Translate › Compare Models…). Choose a book, a page and two models. The page is read once and translated by each model in turn; the first model is unloaded before the second runs. The window shows both pages, a line-by-line table, the times, and a **Use as Default** button.

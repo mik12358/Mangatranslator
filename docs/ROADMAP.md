@@ -118,9 +118,9 @@ Requested by Michele on 20 December 2026 and done the same evening, in release 0
    - The arithmetic is in `SystemStats` (`MangaCore`), with tests.
    - The readings come from Mach (`host_statistics64`, `host_processor_info`) and from IOKit (`IOAccelerator` "Device Utilization %").
 
-## M7 — External LLM, resuming, PDF output 🔄
+## M7 — External LLM, resuming, PDF output ✅
 
-Agreed with Michele on 21 December 2026; he accepted all the proposals below. The goal is to use a large model such as Claude, which sees the whole book at once (consistent names and voices), for the translation, while the app does the local work (rendering, OCR, balloons, lettering, CBZ).
+Agreed with Michele on 21 December 2026; he accepted all the proposals below. Implemented the same day and published in release 0.0.2 (not yet tried on a real Mac). The goal is to use a large model such as Claude, which sees the whole book at once (consistent names and voices), for the translation, while the app does the local work (rendering, OCR, balloons, lettering, CBZ).
 
 1. **Export.** From a book's row (also for several selected books), the app runs only the local part (render, OCR, grouping) and writes one Markdown file per book.
    - **Translation instructions:** source and target languages, a colloquial tone, honorifics, sounds left as they are, and the exact reply format.
@@ -145,8 +145,9 @@ Agreed with Michele on 21 December 2026; he accepted all the proposals below. Th
    - Translating the book again with the same settings reuses the pages already done and continues from there.
    - The book's row shows how many pages are done; **Start Over** discards them.
    - The work folder is removed when the book is finished.
+   - Resuming applies only with the same settings: model or external reply, languages, page size, JPEG quality, font, all caps, sounds, context and scope. With other settings the book starts over, and the log says so.
 9. **Pages without text skip the model** (added by Michele). This already happened: a page with no balloons, or with only sounds, is never sent to the model. The log now counts these pages in the book summary.
-10. **PDF output** (added by Michele). In Settings, choose CBZ, PDF, or both. The PDF keeps the original page size and embeds the JPEG pages without compressing them again; it is named like the CBZ, for example `Vol 01 [ITA].pdf`.
+10. **PDF output** (added by Michele). In Settings, choose CBZ, PDF, or both. The PDF keeps the original page size and embeds the translated JPEG pages; it is named like the CBZ, for example `Vol 01 [ITA].pdf`.
 
 ## Later ideas (not scheduled; each needs Michele's approval)
 

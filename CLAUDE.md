@@ -26,11 +26,22 @@ Each page goes through these steps:
   - `ActivityLog`: `LogEntry` and `LogFiles`;
   - `Interjection`: recognises balloons that are only a sound (English sources);
   - `PullProgress` and `SystemStats`: model download progress and the gauge arithmetic;
+  - `Records`: `BalloonID`, `BalloonRecord`, `ExportManifest`, `PageRecord`, `ResumeState`, `StableHash`;
+  - `ExternalTranslation`: the Markdown for an external LLM, the reply parser, the length hint, the glossary candidates and the splitting;
   - `Language`: the table of languages (codes, names, file codes, Vision codes, letter case, spaces, writing direction, experimental sources), used by the prompt, the output names and ComicInfo.
 - `Sources/Mangatranslator`: the macOS-only app. `Package.swift` declares this target only under `#if os(macOS)`. It contains:
   - `Imaging`: PDF, OCR, JPEG;
   - `PageEditor`: erasing and lettering;
-  - `Pipeline`: settings, `PageProcessor` and `TranslationPipeline`, which emits `PipelineEvent`s;
+  - `Pipeline`: settings, `PageProcessor` and `TranslationPipeline`, which emits `PipelineEvent`s.
+    - `TranslationPipeline.process` translates with the local model or applies an external reply (`TranslationSource`). It keeps each finished page in a `WorkFolder`, to resume an interrupted book, and writes CBZ and/or PDF.
+    - `export` reads the text for an external LLM.
+  - `Storage`:
+    - `OutputFormat`;
+    - `AppFolders`: Application Support, Exports, Work;
+    - `BookIdentity`: path, size and date of the PDF;
+    - `WorkFolder`;
+    - `ExportStore`: manifests of exported books;
+    - `OutputWriter`: CBZ and PDF, written to a temporary file and renamed;
   - `OllamaController`: start and stop Ollama, plus `ActivityLog`, the on-screen log and log files;
   - `AppModel`;
   - `CompareModel`;
