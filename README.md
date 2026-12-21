@@ -41,7 +41,7 @@ Every push is built on GitHub: CI compiles the app with Xcode 27.3 and runs the 
 
 ## Using the app
 
-1. **Ollama.** The app starts Ollama when it opens (this can be turned off in Settings). The Ollama panel has **Start Ollama** and **Stop Ollama** buttons, the model menu, and the models loaded in memory with an **Unload** button.
+1. **Ollama.** Click **Start Ollama** when you need it: the app does not start it by itself, unless you turn on automatic start in Settings. The Ollama panel has **Start Ollama** and **Stop Ollama** buttons, the model menu, and the models loaded in memory with an **Unload** button.
 2. **Choose the languages.** Use the From and To menus. The source languages are those that Apple Vision can read on your Mac. Japanese, Chinese and Korean are experimental, because original manga are often lettered vertically: try a sample first.
 3. **Add books.** Drop PDFs, or folders that contain them, onto the window. Adding starts nothing.
 4. **Choose the library folder.** Usually this is a folder of your Komga library, which can be an SMB or NFS share mounted on the Mac. If you choose nothing, each CBZ is saved next to its PDF.

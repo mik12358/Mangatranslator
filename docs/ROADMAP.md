@@ -200,6 +200,17 @@ Asked by Michele on 21 December 2026: Claude tends to split the reply for one bo
    - the Notes go in the first file only.
 5. **Core:** `ExternalTranslation.merge`, `coverage`, `fileNameMatches` and `overlap`, with tests.
 
+## M10 — Ollama started by the user ✅
+
+Asked by Michele on 21 December 2026, released in 0.0.5.
+
+1. **At launch** the app only checks whether Ollama is running. It no longer starts it.
+2. **Ollama starts only from Start Ollama.**
+   - Translating, applying an external reply and comparing models do not start it.
+   - When it is not running, they say "click Start Ollama, then try again".
+   - Exporting for an external LLM does not need Ollama.
+3. **Automatic start** is still available: in Settings, "Start Ollama automatically", off by default.
+
 ## Later ideas (not scheduled; each needs Michele's approval)
 
 - A **TranslateGemma** engine that translates one balloon at a time with its fixed prompt. It is worth doing only if the M4 comparison shows a clear gain.

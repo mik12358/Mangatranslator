@@ -17,6 +17,8 @@ Release **0.0.3** followed, after Michele read a real export:
 
 Release **0.0.4** handles replies split into several files: lines are collected per book, the app asks whether to wait for the rest or apply, and files without a header are matched by name or by balloon IDs.
 
+Release **0.0.5**: Ollama starts only when Michele clicks Start Ollama. Automatic start is an option, off by default.
+
 ## Decisions made by Michele
 
 - **Free, local translation** with Ollama on the Mac mini M4. The model is not bundled into the app: Ollama is already installed and manages the models, and bundling one would mean an app of several GB and two copies of the model in memory.
