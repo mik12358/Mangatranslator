@@ -660,26 +660,26 @@ final class SavedListTests: XCTestCase {
     }
 
     func testMatchBook() {
-        let vol20 = ExportCandidate(bookKey: "k20", title: "Vagabond 20", target: .italian,
+        let vol20 = ExportCandidate(bookKey: "a20", title: "Vagabond 20", target: .italian,
                                     ids: ["p001-b01", "p001-b02", "p002-b01"])
-        let vol21 = ExportCandidate(bookKey: "k21", title: "Vagabond 21", target: .italian,
+        let vol21 = ExportCandidate(bookKey: "a21", title: "Vagabond 21", target: .italian,
                                     ids: ["p001-b01", "p005-b01"])
         let candidates = [vol20, vol21]
         // Header line.
         XCTAssertEqual(ExternalTranslation.matchBook(
             fileName: "x.md", text: "<!-- mangatranslator reply book=k21 part=1/1 -->\n[p001-b01] Ciao",
-            candidates: candidates), "k21")
+            candidates: candidates), "a21")
         // File name.
         XCTAssertEqual(ExternalTranslation.matchBook(
-            fileName: "Vagabond_20_ITA_reply - continued 2.md", text: "[p001-b01] Ciao", candidates: candidates), "k20")
+            fileName: "Vagabond_20_ITA_reply - continued 2.md", text: "[p001-b01] Ciao", candidates: candidates), "a20")
         // Balloon IDs only.
         XCTAssertEqual(ExternalTranslation.matchBook(
-            fileName: "reply.md", text: "[p001-b02] A\n[p002-b01] B", candidates: candidates), "k20")
+            fileName: "reply.md", text: "[p001-b02] A\n[p002-b01] B", candidates: candidates), "a20")
         // Ambiguous: both books have p001-b01.
         XCTAssertNil(ExternalTranslation.matchBook(fileName: "reply.md", text: "[p001-b01] A", candidates: candidates))
         // Unknown header falls back to the other rules.
         XCTAssertEqual(ExternalTranslation.matchBook(
-            fileName: "reply.md", text: "<!-- mangatranslator reply book=zz -->\n[p005-b01] A", candidates: candidates), "k21")
+            fileName: "reply.md", text: "<!-- mangatranslator reply book=ff -->\n[p005-b01] A", candidates: candidates), "a21")
     }
 }
 
