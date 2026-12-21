@@ -118,7 +118,7 @@ Requested by Michele on 20 December 2026 and done the same evening, in release 0
    - The arithmetic is in `SystemStats` (`MangaCore`), with tests.
    - The readings come from Mach (`host_statistics64`, `host_processor_info`) and from IOKit (`IOAccelerator` "Device Utilization %").
 
-## M7 — Translation with an external LLM (export and import) ⬜
+## M7 — External LLM, resuming, PDF output 🔄
 
 Agreed with Michele on 21 December 2026; he accepted all the proposals below. The goal is to use a large model such as Claude, which sees the whole book at once (consistent names and voices), for the translation, while the app does the local work (rendering, OCR, balloons, lettering, CBZ).
 
@@ -141,6 +141,12 @@ Agreed with Michele on 21 December 2026; he accepted all the proposals below. Th
 5. **Missing balloons recovered with the local model (option, on by default).** Balloons the external LLM skipped can be translated with the local Ollama model during the import, page by page, with the external translations of the same page as context, so the style stays close. Each one is listed in the log as "translated locally". When the option is off, missing balloons keep their original lettering, are outlined in orange and are listed in the log.
 6. **Privacy:** only the balloon text leaves the Mac, never the images. External translation is an explicit choice, never the default, and the export window says so.
 7. **Core:** the Markdown writer, the reply parser (including imperfect replies: missing lines, extra text, code fences, duplicate or unknown IDs), the length hint and the splitting go in `MangaCore`, with tests.
+8. **Resuming an interrupted book** (added by Michele on 21 December 2026). Each translated page is saved in a work folder (`~/Library/Application Support/Mangatranslator/Work/`) together with what is needed to rebuild it.
+   - Translating the book again with the same settings reuses the pages already done and continues from there.
+   - The book's row shows how many pages are done; **Start Over** discards them.
+   - The work folder is removed when the book is finished.
+9. **Pages without text skip the model** (added by Michele). This already happened: a page with no balloons, or with only sounds, is never sent to the model. The log now counts these pages in the book summary.
+10. **PDF output** (added by Michele). In Settings, choose CBZ, PDF, or both. The PDF keeps the original page size and embeds the JPEG pages without compressing them again; it is named like the CBZ, for example `Vol 01 [ITA].pdf`.
 
 ## Later ideas (not scheduled; each needs Michele's approval)
 
