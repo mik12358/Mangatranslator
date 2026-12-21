@@ -149,6 +149,34 @@ Agreed with Michele on 21 December 2026; he accepted all the proposals below. Im
 9. **Pages without text skip the model** (added by Michele). This already happened: a page with no balloons, or with only sounds, is never sent to the model. The log now counts these pages in the book summary.
 10. **PDF output** (added by Michele). In Settings, choose CBZ, PDF, or both. The PDF keeps the original page size and embeds the translated JPEG pages; it is named like the CBZ, for example `Vol 01 [ITA].pdf`.
 
+## M8 — Reply files and translation consistency ✅
+
+Asked by Michele on 21 December 2026, after reading a real export (Vagabond volume 20, 805 balloons), and published in release 0.0.3.
+
+1. **The reply is a Markdown file**, not a chat message. A long reply in chat would be split over several messages and copied by hand. The request now asks the LLM to create a downloadable file (`<title> [ITA reply].md`, or `… part N of M.md`) containing:
+   - a header line with the book ID and part, `<!-- mangatranslator reply book=… part=1/1 -->`;
+   - a `## Notes` section;
+   - the translation lines.
+
+   If the LLM cannot create files, it replies in one code block and continues from the first missing ID.
+2. **Import:**
+   - The header is checked: a reply for another exported book is refused, and the log names that book.
+   - Reply files (`.md`, `.markdown`, `.txt`) dropped on the window go to the book named in their header; the book is added to the list if needed.
+   - The **Import…** button still works for replies without a header.
+3. **Consistency rules** in the request. English leaves out what Italian must state, so the model decides once and keeps:
+   - sentences split over several balloons;
+   - forms of address between each pair of characters;
+   - singular or plural "you";
+   - gender agreement;
+   - tenses: dialogue against narration;
+   - each character's register.
+
+   The request also asks for a final re-read for agreement, tenses and forms of address. The simplest of these rules are also in the local model's prompt.
+4. **Notes section.** The LLM writes the characters, their gender, the forms of address and the chosen terms before translating, and follows them.
+5. **Series notes** (Michele's "idea for later", done now). The notes of an imported reply are saved for the series, which is the folder that holds the PDFs (`~/Library/Application Support/Mangatranslator/Series/`). They are added to the next export of a volume in the same folder, so that volume 21 starts with the choices of volume 20. The export window has a switch for this.
+6. **Parts:** from part 2 on, the request tells the LLM to keep the choices of the earlier parts. The export window advises giving all the parts in the same conversation.
+7. **HUF** (and PUF) are sounds, left as they are; "HUFF" and longer forms are recognised too.
+
 ## Later ideas (not scheduled; each needs Michele's approval)
 
 - A **TranslateGemma** engine that translates one balloon at a time with its fixed prompt. It is worth doing only if the M4 comparison shows a clear gain.

@@ -8,6 +8,13 @@ The project was written in a Claude chat that had no Swift compiler. CI is green
 
 It compiles and its core is tested by CI, but it has not yet been tried on a real Mac.
 
+Release **0.0.3** followed, after Michele read a real export:
+- the reply comes back as a Markdown file with a header and notes;
+- reply files can be dropped on the window;
+- the request has consistency rules (forms of address, gender, number, tenses);
+- series notes carry over to the next volume;
+- HUF is a sound.
+
 ## Decisions made by Michele
 
 - **Free, local translation** with Ollama on the Mac mini M4. The model is not bundled into the app: Ollama is already installed and manages the models, and bundling one would mean an app of several GB and two copies of the model in memory.

@@ -60,8 +60,16 @@ Books that are already translated are skipped; you can change this in Settings. 
 
 **Translating with an external LLM** (for example Claude). A large model that sees the whole book keeps names and voices consistent.
 1. Choose **Export for External LLM…** from a book's context menu. The app reads the text and writes a Markdown file with instructions, an optional glossary, and every balloon with an ID such as `[p012-b03]` and a length hint. Only the text leaves the Mac, never the images.
-2. Give the file to the LLM and save its reply as a text file. Long books can be split into several files.
-3. Choose **Import…** on the book's row. Lines without a valid ID are ignored, the app reports how many balloons it found, and missing balloons are translated with the local model (this can be turned off in Settings).
+2. Give the file to the LLM. The request asks it for a downloadable Markdown reply with:
+   - a header line naming the book;
+   - a Notes section (characters, forms of address, chosen terms);
+   - the translation.
+
+   The request also gives rules for consistent agreement, tenses and forms of address. Long books can be split into parts; give all the parts in the same conversation.
+3. **Import the reply.** Drop the reply file on the window, or use **Import…** on the book's row.
+   - Lines without a valid ID are ignored, and the app reports how many balloons it found.
+   - Missing balloons are translated with the local model; this can be turned off in Settings.
+   - The reply's notes are saved for the series (the folder of the PDF) and added to the next volume's export.
 
 **Interrupted books.** Each finished page is kept. Translating the same book again with the same settings continues where it stopped; **Start Over** in the context menu discards the kept pages.
 

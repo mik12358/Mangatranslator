@@ -41,6 +41,7 @@ Each page goes through these steps:
     - `BookIdentity`: path, size and date of the PDF;
     - `WorkFolder`;
     - `ExportStore`: manifests of exported books;
+    - `SeriesNotes`: notes from replies, kept per folder and added to the next export;
     - `OutputWriter`: CBZ and PDF, written to a temporary file and renamed;
   - `OllamaController`: start and stop Ollama, plus `ActivityLog`, the on-screen log and log files;
   - `AppModel`;
