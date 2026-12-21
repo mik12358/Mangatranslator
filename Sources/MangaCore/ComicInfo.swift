@@ -28,16 +28,17 @@ public enum ComicInfo {
     /// Partial translations (a page range or a sample) name the scope and
     /// the model: "Vol 01 [ITA sample 10% gemma4-12b-it-qat].cbz".
     public static func partialName(for pdfName: String, scope: TranslationScope, model: String,
-                                   target: Language = .italian) -> String {
+                                   target: Language = .italian, fileExtension: String = "cbz") -> String {
         let base = (pdfName as NSString).deletingPathExtension
         let safeModel = model.replacingOccurrences(of: ":", with: "-").replacingOccurrences(of: "/", with: "-")
         let tag = scope.fileTag.map { "\($0) " } ?? ""
-        return "\(base) [\(target.fileCode) \(tag)\(safeModel)].cbz"
+        return "\(base) [\(target.fileCode) \(tag)\(safeModel)].\(fileExtension)"
     }
 
     /// "Volume 01.pdf" → "Volume 01 [ITA].cbz"
-    public static func outputName(for pdfName: String, target: Language = .italian) -> String {
+    public static func outputName(for pdfName: String, target: Language = .italian,
+                                  fileExtension: String = "cbz") -> String {
         let base = (pdfName as NSString).deletingPathExtension
-        return "\(base) [\(target.fileCode)].cbz"
+        return "\(base) [\(target.fileCode)].\(fileExtension)"
     }
 }

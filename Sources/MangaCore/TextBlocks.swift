@@ -26,6 +26,14 @@ public struct TextBlock: Equatable {
     public var lineHeight: CGFloat
     /// Lettered in vertical columns, as in Japanese or Chinese originals.
     public var vertical: Bool = false
+
+    public init(lines: [TextLine], rect: CGRect, text: String, lineHeight: CGFloat, vertical: Bool = false) {
+        self.lines = lines
+        self.rect = rect
+        self.text = text
+        self.lineHeight = lineHeight
+        self.vertical = vertical
+    }
 }
 
 public enum TextBlockGrouper {

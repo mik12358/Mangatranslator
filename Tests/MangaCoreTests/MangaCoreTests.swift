@@ -410,3 +410,137 @@ final class SystemStatsTests: XCTestCase {
         XCTAssertNil(SystemStats.cpuUsage(from: a, to: a))
     }
 }
+
+final class ExternalTranslationTests: XCTestCase {
+    let pages = [
+        ExternalTranslation.Page(pageNumber: 12, balloons: [
+            .init(id: BalloonID.make(page: 12, index: 1), text: "I CAN'T BELIEVE IT!", maxCharacters: 40),
+            .init(id: BalloonID.make(page: 12, index: 2), text: "AUHH...", isSound: true)
+        ]),
+        ExternalTranslation.Page(pageNumber: 13, balloons: [
+            .init(id: BalloonID.make(page: 13, index: 1), text: "KENJI, WAIT!")
+        ])
+    ]
+
+    func testBalloonIDs() {
+        XCTAssertEqual(BalloonID.make(page: 12, index: 3), "p012-b03")
+        XCTAssertEqual(BalloonID.make(page: 1234, index: 105), "p1234-b105")
+        XCTAssertEqual(BalloonID.canonical("P12-B3"), "p012-b03")
+        XCTAssertEqual(BalloonID.canonical(" p012-b03 "), "p012-b03")
+        XCTAssertNil(BalloonID.canonical("p0-b1"))
+        XCTAssertNil(BalloonID.canonical("page12"))
+        XCTAssertNil(BalloonID.canonical("p12b3"))
+    }
+
+    func testMarkdownHasInstructionsIDsAndMarks() {
+        let text = ExternalTranslation.markdown(title: "Vol 1", bookKey: "abc", source: .english, target: .italian,
+                                                pages: pages, glossary: ["KENJI"], part: 1, parts: 2)
+        XCTAssertTrue(text.contains("# Translation request: Vol 1 (part 1 of 2)"))
+        XCTAssertTrue(text.contains("book=abc part=1/2 source=en target=it"))
+        XCTAssertTrue(text.contains("from English into Italian"))
+        XCTAssertTrue(text.contains("[p012-b01] I CAN'T BELIEVE IT! {max 40}"))
+        XCTAssertTrue(text.contains("[p012-b02] AUHH... {keep}"))
+        XCTAssertTrue(text.contains("[p013-b01] KENJI, WAIT!\n"))
+        XCTAssertTrue(text.contains("- KENJI → keep"))
+        XCTAssertTrue(text.contains("### Page 13"))
+        XCTAssertFalse(ExternalTranslation.markdown(title: "T", bookKey: "k", source: .english, target: .italian,
+                                                    pages: pages, glossary: nil).contains("## Glossary"))
+    }
+
+    func testReplyParsingIsTolerant() {
+        let reply = """
+        Here is the translation:
+
+        ```
+        [p012-b01] Non ci posso credere! {max 40}
+        [p012-b02] AUHH... {keep}
+        - [P13-B1]: “Kenji, aspetta!”
+        [p099-b01]
+        [p014-b01] **Prima versione**
+        [p014-b01] Seconda versione
+        [not-an-id] ignored
+        ```
+        Let me know if you need anything else.
+        """
+        let parsed = ExternalTranslation.parseReply(reply)
+        XCTAssertEqual(parsed["p012-b01"], "Non ci posso credere!")
+        XCTAssertEqual(parsed["p012-b02"], "AUHH...")
+        XCTAssertEqual(parsed["p013-b01"], "Kenji, aspetta!")
+        XCTAssertEqual(parsed["p014-b01"], "Seconda versione")
+        XCTAssertNil(parsed["p099-b01"])
+        XCTAssertEqual(parsed.count, 4)
+    }
+
+    func testMarkdownRoundTrip() {
+        let text = ExternalTranslation.markdown(title: "T", bookKey: "k", source: .english, target: .italian,
+                                                pages: pages, glossary: nil)
+        // The export itself parses back to its own source text, marks removed.
+        let parsed = ExternalTranslation.parseReply(text)
+        XCTAssertEqual(parsed["p012-b01"], "I CAN'T BELIEVE IT!")
+        XCTAssertEqual(parsed["p012-b02"], "AUHH...")
+        XCTAssertNil(parsed["p012-b03"], "the example line in the instructions must not count")
+    }
+
+    func testPartsAndLength() {
+        XCTAssertEqual(ExternalTranslation.parts(Array(1...5), every: 2), [[1, 2], [3, 4], [5]])
+        XCTAssertEqual(ExternalTranslation.parts(Array(1...5), every: nil), [[1, 2, 3, 4, 5]])
+        XCTAssertEqual(ExternalTranslation.parts([Int](), every: 3), [])
+        let small = ExternalTranslation.maxCharacters(width: 120, height: 40, lineHeight: 20)
+        let large = ExternalTranslation.maxCharacters(width: 300, height: 120, lineHeight: 20)
+        XCTAssertGreaterThanOrEqual(small, 10)
+        XCTAssertGreaterThan(large, small)
+        XCTAssertEqual(large % 5, 0)
+    }
+
+    func testGlossaryCandidates() {
+        let texts = ["KENJI, WAIT!", "WHERE IS KENJI?", "THE MUSASHI SCHOOL", "MUSASHI WILL COME", "HUH?", "HUH!",
+                     "I KNOW THAT", "THAT IS IT"]
+        XCTAssertEqual(ExternalTranslation.glossaryCandidates(texts), ["KENJI", "MUSASHI"])
+    }
+}
+
+final class RecordTests: XCTestCase {
+    func testBalloonRecordRoundTrip() throws {
+        let block = TextBlock(lines: [TextLine(text: "HI", rect: CGRect(x: 1, y: 2, width: 30, height: 10))],
+                              rect: CGRect(x: 1, y: 2, width: 30, height: 10), text: "HI", lineHeight: 10)
+        let record = BalloonRecord(id: "p001-b01", block: block, translation: "Ciao", kind: .translated, maxCharacters: 20)
+        let data = try JSONEncoder().encode(record)
+        let decoded = try JSONDecoder().decode(BalloonRecord.self, from: data)
+        XCTAssertEqual(decoded, record)
+        XCTAssertEqual(decoded.block.rect, block.rect)
+        XCTAssertEqual(decoded.block.lines.first?.rect, block.lines.first?.rect)
+        XCTAssertEqual(decoded.block.text, "HI")
+    }
+
+    func testResumeState() throws {
+        var state = ResumeState(fingerprint: StableHash.fingerprint(["gemma", "en", "it"]))
+        let page = PageRecord(pageNumber: 3, file: "0003.jpg", width: 100, height: 140, pointWidth: 500,
+                              pointHeight: 700, seconds: 4, balloons: [])
+        state.add(page)
+        state.add(PageRecord(pageNumber: 1, file: "0001.jpg", width: 100, height: 140, pointWidth: 500,
+                             pointHeight: 700, seconds: 4, balloons: []))
+        state.add(page)
+        XCTAssertEqual(state.pages.map(\.pageNumber), [1, 3])
+        XCTAssertEqual(state.record(for: 3)?.file, "0003.jpg")
+        XCTAssertNil(state.record(for: 2))
+        let decoded = try JSONDecoder().decode(ResumeState.self, from: JSONEncoder().encode(state))
+        XCTAssertEqual(decoded, state)
+    }
+
+    func testStableHashes() {
+        XCTAssertEqual(StableHash.hex(""), "cbf29ce484222325")
+        XCTAssertEqual(StableHash.hex("a"), "af63dc4c8601ec8c")
+        let date = Date(timeIntervalSince1970: 1_000)
+        XCTAssertEqual(StableHash.bookKey(path: "/a.pdf", size: 10, modified: date),
+                       StableHash.bookKey(path: "/a.pdf", size: 10, modified: date))
+        XCTAssertNotEqual(StableHash.bookKey(path: "/a.pdf", size: 10, modified: date),
+                          StableHash.bookKey(path: "/a.pdf", size: 11, modified: date))
+        XCTAssertNotEqual(StableHash.fingerprint(["ab", "c"]), StableHash.fingerprint(["a", "bc"]))
+    }
+
+    func testPdfNames() {
+        XCTAssertEqual(ComicInfo.outputName(for: "Vol 01.pdf", fileExtension: "pdf"), "Vol 01 [ITA].pdf")
+        XCTAssertEqual(ComicInfo.partialName(for: "Vol 01.pdf", scope: .sample(percent: 10), model: "external",
+                                             fileExtension: "pdf"), "Vol 01 [ITA sample 10% external].pdf")
+    }
+}

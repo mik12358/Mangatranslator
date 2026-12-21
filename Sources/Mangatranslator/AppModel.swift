@@ -11,26 +11,53 @@ final class AppModel: ObservableObject {
         case running
         case done(URL)
         case skipped(URL)
+        /// Exported for an external LLM; the Markdown files are in this folder.
+        case exported(URL)
         case cancelled
         case failed(String)
 
         var isFinished: Bool {
             switch self {
-            case .done, .skipped, .failed, .cancelled: return true
+            case .done, .skipped, .failed, .cancelled, .exported: return true
             default: return false
             }
         }
+    }
+
+    struct ExportOptions: Equatable {
+        var split: Bool
+        var splitPages: Int
+        var glossary: Bool
+        var folder: URL
+    }
+
+    /// What a queued book is waiting for.
+    enum JobTask: Equatable {
+        case translate
+        case export(ExportOptions)
+        /// Apply an external translation: the export and the reply lines.
+        case apply(ExportManifest, [String: String])
     }
 
     struct Job: Identifiable, Equatable {
         let id = UUID()
         let url: URL
         let pageCount: Int
+        /// Identifies this PDF on disk, for resuming and exports.
+        let bookKey: String
         var scope: TranslationScope = .all
         var status: JobStatus = .idle
+        var task: JobTask = .translate
+        /// Pages done in an interrupted run, reused when translating again.
+        var resumablePages = 0
+        /// An export exists, so a reply can be imported.
+        var hasExport = false
 
         var title: String { url.deletingPathExtension().lastPathComponent }
-        var plannedPages: Int { scope.pageIndices(pageCount: pageCount).count }
+        var plannedPages: Int {
+            if case let .apply(manifest, _) = task { return manifest.pages.count }
+            return scope.pageIndices(pageCount: pageCount).count
+        }
     }
 
     enum OllamaState: Equatable {
@@ -150,7 +177,11 @@ final class AppModel: ObservableObject {
                 log.add(.error, "“\(url.lastPathComponent)” could not be opened as a PDF.")
                 continue
             }
-            jobs.append(Job(url: url, pageCount: document.pageCount))
+            let key = BookIdentity.key(for: url)
+            var job = Job(url: url, pageCount: document.pageCount, bookKey: key)
+            job.hasExport = ExportStore.load(bookKey: key) != nil
+            job.resumablePages = workFolder(for: job).donePages()
+            jobs.append(job)
         }
         if found.isEmpty { log.add(.warning, "No PDF files found in what was added.") }
     }
@@ -168,6 +199,27 @@ final class AppModel: ObservableObject {
     func setScope(_ scope: TranslationScope, for ids: Set<Job.ID>) {
         for index in jobs.indices where ids.contains(jobs[index].id) && jobs[index].status != .running {
             jobs[index].scope = scope
+            jobs[index].resumablePages = workFolder(for: jobs[index]).donePages()
+        }
+    }
+
+    private func workFolder(for job: Job) -> WorkFolder {
+        WorkFolder(bookKey: job.bookKey, scope: job.scope, target: settings.target)
+    }
+
+    /// Discards the pages kept from an interrupted run.
+    func startOver(_ ids: Set<Job.ID>) {
+        for index in jobs.indices where ids.contains(jobs[index].id) && jobs[index].status != .running {
+            workFolder(for: jobs[index]).remove()
+            jobs[index].resumablePages = 0
+            log.add(.info, "Discarded the pages kept for “\(jobs[index].title)”.")
+        }
+    }
+
+    /// Recomputes what can be resumed, for example after the target language changed.
+    func refreshResumable() {
+        for index in jobs.indices where jobs[index].status != .running {
+            jobs[index].resumablePages = workFolder(for: jobs[index]).donePages()
         }
     }
 
@@ -383,15 +435,81 @@ final class AppModel: ObservableObject {
         guard !isRunning else { return }
         for index in jobs.indices {
             let job = jobs[index]
+            var pick = false
             if let ids {
-                if ids.contains(job.id) { jobs[index].status = .queued }
-            } else if job.status == .idle || job.status == .cancelled {
+                pick = ids.contains(job.id)
+            } else {
+                switch job.status {
+                case .idle, .cancelled, .failed: pick = true
+                default: pick = false
+                }
+            }
+            if pick {
                 jobs[index].status = .queued
-            } else if case .failed = job.status {
-                jobs[index].status = .queued
+                jobs[index].task = .translate
             }
         }
-        guard jobs.contains(where: { $0.status == .queued }) else { return }
+        startRun()
+    }
+
+    /// Reads the text of the books and writes Markdown files for an external LLM.
+    func export(_ ids: Set<Job.ID>, options: ExportOptions) {
+        guard !isRunning else { return }
+        for index in jobs.indices where ids.contains(jobs[index].id) {
+            jobs[index].status = .queued
+            jobs[index].task = .export(options)
+        }
+        startRun()
+    }
+
+    /// Reads the external LLM's reply (one or more files) and applies it.
+    func importTranslation(for id: Job.ID, files: [URL]) {
+        guard !isRunning, let index = jobs.firstIndex(where: { $0.id == id }) else { return }
+        let job = jobs[index]
+        var replies: [String: String] = [:]
+        for file in files {
+            guard let text = try? String(contentsOf: file, encoding: .utf8) else {
+                log.add(.error, "“\(file.lastPathComponent)” could not be read as text.")
+                continue
+            }
+            replies.merge(ExternalTranslation.parseReply(text)) { _, new in new }
+        }
+        guard !replies.isEmpty else {
+            log.add(.error, "No translated lines were found in "
+                    + files.map { "“\($0.lastPathComponent)”" }.joined(separator: ", ")
+                    + ". Each line of the reply must start with an ID such as [p012-b03].")
+            return
+        }
+        var manifest = ExportStore.load(bookKey: job.bookKey)
+        if manifest == nil, let older = ExportStore.load(pdfPath: job.url.standardizedFileURL.path) {
+            log.add(.warning, "“\(job.title)” changed after it was exported; using the export of \(older.created.formatted()).")
+            manifest = older
+        }
+        guard let manifest else {
+            log.add(.error, "No export was found for “\(job.title)”. Export it first, then import the reply.")
+            return
+        }
+        let all = manifest.pages.flatMap(\.balloons)
+        let wanted = Set(all.filter { $0.kind != .sound }.map(\.id))
+        let found = wanted.intersection(replies.keys).count
+        let unknown = Set(replies.keys).subtracting(all.map(\.id)).count
+        var line = "Read the reply for “\(job.title)” (\(files.count) file\(files.count == 1 ? "" : "s")): "
+            + "\(found) of \(wanted.count) balloons translated."
+        if unknown > 0 { line += " \(unknown) lines had IDs that are not in this book and were ignored." }
+        let missing = wanted.count - found
+        if missing > 0 {
+            line += settings.recoverWithLocalModel
+                ? " The \(missing) missing balloons will be translated with the local model."
+                : " The \(missing) missing balloons will keep their original text."
+        }
+        log.add(found == wanted.count ? .info : .warning, line)
+        jobs[index].status = .queued
+        jobs[index].task = .apply(manifest, replies)
+        startRun()
+    }
+
+    private func startRun() {
+        guard !isRunning, jobs.contains(where: { $0.status == .queued }) else { return }
         isRunning = true
         let settings = self.settings
         runTask = Task { [weak self] in
@@ -410,21 +528,37 @@ final class AppModel: ObservableObject {
             runTask = nil
             progress?.stage = nil
         }
-        await startOllama()
-        guard case .ready = ollamaState else {
-            log.add(.error, "Ollama is not responding at \(settings.ollamaURL.absoluteString); nothing was translated.")
-            return
-        }
         guard settings.source != settings.target else {
-            log.add(.error, "The source and target languages are the same (\(settings.source.name)); nothing was translated.")
-            return
-        }
-        guard isInstalled(settings.model) else {
-            log.add(.error, "The model \(settings.model) is not installed in Ollama. Download it before starting.")
+            log.add(.error, "The source and target languages are the same (\(settings.source.name)); nothing was done.")
             return
         }
 
+        // Ollama is needed to translate locally, and to recover balloons an
+        // external reply skipped; reading text for an export does not need it.
         let queued = jobs.filter { $0.status == .queued }
+        let needsModel = queued.contains { job in
+            switch job.task {
+            case .translate: return true
+            case .export: return false
+            case .apply: return settings.recoverWithLocalModel
+            }
+        }
+        var modelReady = false
+        if needsModel {
+            await startOllama()
+            if case .ready = ollamaState, isInstalled(settings.model) { modelReady = true }
+            if !modelReady {
+                let reason = ollamaStateIsReady
+                    ? "The model \(settings.model) is not installed in Ollama. Download it before starting."
+                    : "Ollama is not responding at \(settings.ollamaURL.absoluteString)."
+                if queued.contains(where: { $0.task == .translate }) {
+                    log.add(.error, reason + " Nothing was translated.")
+                    return
+                }
+                log.add(.warning, reason + " Balloons missing from external replies will keep their original text.")
+            }
+        }
+
         var state = RunProgress()
         state.bookCount = queued.count
         state.pagesPlanned = queued.reduce(0) { $0 + $1.plannedPages }
@@ -439,42 +573,129 @@ final class AppModel: ObservableObject {
             progress?.page = 0
             progress?.pages = job.plannedPages
             progress?.bookPagesDone = 0
+            let id = job.id
+            let events: TranslationPipeline.Events = { [weak self] event in
+                await self?.handle(event, for: id)
+            }
 
-            let output = settings.outputURL(for: job.url, scope: job.scope)
-            if FileManager.default.fileExists(atPath: output.path), !settings.overwrite {
-                setStatus(job.id, .skipped(output))
-                progress?.pagesPlanned -= job.plannedPages
-                log.add(.info, "Skipped “\(job.title)”: \(output.lastPathComponent) already exists.")
+            if case let .export(options) = job.task {
+                setStatus(id, .running)
+                do {
+                    let manifest = try await pipeline.export(pdf: job.url, bookKey: job.bookKey, scope: job.scope,
+                                                             events: events)
+                    try ExportStore.save(manifest)
+                    let files = try writeExport(manifest, options: options, settings: settings)
+                    setStatus(id, .exported(options.folder))
+                    if let index = jobs.firstIndex(where: { $0.id == id }) { jobs[index].hasExport = true }
+                    log.add(.info, "Exported “\(job.title)”: \(manifest.balloonCount) balloons on \(manifest.pages.count) pages, "
+                            + "in " + files.map { "“\($0.lastPathComponent)”" }.joined(separator: ", ")
+                            + ". Give the file to the external LLM, save its reply, then use Import Translation.")
+                } catch {
+                    if finishCancelled(job, error) { break }
+                    setStatus(id, .failed(error.localizedDescription))
+                    log.add(.error, "Export of “\(job.title)” failed: \(error.localizedDescription)")
+                }
                 continue
             }
-            setStatus(job.id, .running)
-            beginReview(for: job, model: settings.model)
+
+            let source: TranslationSource
+            let label: String
+            if case let .apply(manifest, replies) = job.task {
+                source = .external(manifest: manifest, replies: replies,
+                                   recoverLocally: settings.recoverWithLocalModel && modelReady)
+                label = "external"
+            } else {
+                source = .local
+                label = settings.model
+            }
+            let outputs = settings.outputURLs(for: job.url, scope: job.scope, label: label)
+            let existing = outputs.filter { FileManager.default.fileExists(atPath: $0.path) }
+            if case .translate = job.task, !settings.overwrite, existing.count == outputs.count {
+                setStatus(id, .skipped(outputs[0]))
+                progress?.pagesPlanned -= job.plannedPages
+                log.add(.info, "Skipped “\(job.title)”: "
+                        + existing.map(\.lastPathComponent).joined(separator: ", ") + " already exists.")
+                continue
+            }
+            setStatus(id, .running)
+            beginReview(for: job, model: label)
             log.beginFile(title: job.title)
             do {
-                let id = job.id
-                try await pipeline.process(pdf: job.url, scope: job.scope, output: output) { [weak self] event in
-                    await self?.handle(event, for: id)
+                try await pipeline.process(pdf: job.url, bookKey: job.bookKey, scope: job.scope, outputs: outputs,
+                                           source: source, events: events)
+                setStatus(id, .done(outputs[0]))
+                if let index = jobs.firstIndex(where: { $0.id == id }) {
+                    jobs[index].resumablePages = 0
+                    jobs[index].task = .translate
                 }
-                setStatus(job.id, .done(output))
-            } catch is CancellationError {
-                setStatus(job.id, .cancelled)
-                log.add(.warning, "Stopped “\(job.title)”. Nothing was saved for this book.")
-                log.endFile()
-                break
-            } catch let error as URLError where error.code == .cancelled {
-                setStatus(job.id, .cancelled)
-                log.add(.warning, "Stopped “\(job.title)”. Nothing was saved for this book.")
-                log.endFile()
-                break
             } catch {
-                setStatus(job.id, .failed(error.localizedDescription))
+                if finishCancelled(job, error) {
+                    log.endFile()
+                    break
+                }
+                setStatus(id, .failed(error.localizedDescription))
                 log.add(.error, "“\(job.title)” failed: \(error.localizedDescription)")
+                rememberResumable(job)
                 // Pages not done will not be done: take them out of the estimate.
                 if let state = progress { progress?.pagesPlanned -= state.pages - state.bookPagesDone }
             }
             log.endFile()
         }
         runningModels = (try? await client.runningModels()) ?? runningModels
+    }
+
+    private var ollamaStateIsReady: Bool {
+        if case .ready = ollamaState { return true }
+        return false
+    }
+
+    /// Handles a stop; returns true if the error was one.
+    private func finishCancelled(_ job: Job, _ error: Error) -> Bool {
+        let cancelled = error is CancellationError || (error as? URLError)?.code == .cancelled
+        guard cancelled else { return false }
+        setStatus(job.id, .cancelled)
+        rememberResumable(job)
+        let kept = jobs.first(where: { $0.id == job.id })?.resumablePages ?? 0
+        log.add(.warning, "Stopped “\(job.title)”."
+                + (kept > 0 ? " \(kept) pages are kept: translating it again continues from there." : ""))
+        return true
+    }
+
+    private func rememberResumable(_ job: Job) {
+        if let index = jobs.firstIndex(where: { $0.id == job.id }) {
+            jobs[index].resumablePages = workFolder(for: jobs[index]).donePages()
+        }
+    }
+
+    /// Writes the Markdown for the external LLM, split into parts if asked.
+    private func writeExport(_ manifest: ExportManifest, options: ExportOptions,
+                             settings: PipelineSettings) throws -> [URL] {
+        let source = Language.with(code: manifest.sourceCode) ?? settings.source
+        let target = Language.with(code: manifest.targetCode) ?? settings.target
+        let pages = manifest.pages.filter { !$0.balloons.isEmpty }.map { page in
+            ExternalTranslation.Page(pageNumber: page.pageNumber, balloons: page.balloons.map {
+                .init(id: $0.id, text: $0.source, isSound: $0.kind == .sound, maxCharacters: $0.maxCharacters)
+            })
+        }
+        let texts = manifest.pages.flatMap(\.balloons).filter { $0.kind != .sound }.map(\.source)
+        let glossary = options.glossary ? ExternalTranslation.glossaryCandidates(texts) : nil
+        let parts = ExternalTranslation.parts(pages, every: options.split ? options.splitPages : nil)
+        try FileManager.default.createDirectory(at: options.folder, withIntermediateDirectories: true)
+        let base = "\(manifest.title) [\(source.fileCode) to \(target.fileCode)]"
+        var files: [URL] = []
+        for (index, part) in parts.enumerated() {
+            let name = parts.count > 1 ? "\(base) part \(index + 1) of \(parts.count).md" : "\(base).md"
+            let url = options.folder.appendingPathComponent(name)
+            let text = ExternalTranslation.markdown(title: manifest.title, bookKey: manifest.bookKey, source: source,
+                                                    target: target, pages: part, glossary: glossary,
+                                                    part: index + 1, parts: parts.count)
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            files.append(url)
+        }
+        if files.isEmpty {
+            log.add(.warning, "“\(manifest.title)”: no text was found on the chosen pages, so no file was written.")
+        }
+        return files
     }
 
     private func handle(_ event: PipelineEvent, for id: Job.ID) {
@@ -489,8 +710,12 @@ final class AppModel: ObservableObject {
             progress?.pages = total
             progress?.stage = stage
             progress?.stageDetail = detail
+        case let .pageAnalysed(seconds):
+            progress?.estimator.record(seconds)
+            progress?.pagesDone += 1
+            progress?.bookPagesDone += 1
         case let .pageFinished(result):
-            progress?.estimator.record(result.seconds)
+            if !result.reused { progress?.estimator.record(result.seconds) }
             progress?.pagesDone += 1
             progress?.bookPagesDone += 1
             addReviewPage(result, for: id)

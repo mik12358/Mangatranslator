@@ -20,6 +20,12 @@ enum SettingsKey {
     static let sourceLanguage = "sourceLanguage"
     static let targetLanguage = "targetLanguage"
     static let keepSounds = "keepSounds"
+    static let outputFormat = "outputFormat"
+    static let recoverWithLocalModel = "recoverWithLocalModel"
+    static let exportsFolder = "exportsFolder"
+    static let exportSplit = "exportSplit"
+    static let exportSplitPages = "exportSplitPages"
+    static let exportGlossary = "exportGlossary"
 
     static let defaultModel = "gemma4:12b-it-qat"
 
@@ -38,7 +44,13 @@ enum SettingsKey {
         autoStartOllama: true,
         sourceLanguage: "en",
         targetLanguage: "it",
-        keepSounds: true
+        keepSounds: true,
+        outputFormat: "cbz",
+        recoverWithLocalModel: true,
+        exportsFolder: "",
+        exportSplit: false,
+        exportSplitPages: 50,
+        exportGlossary: true
     ]
 }
 
@@ -57,6 +69,9 @@ struct PipelineSettings {
     var target: Language
     /// Leave balloons that hold only a sound (grunts, sighs, laughs) untouched.
     var keepSounds: Bool
+    var outputFormat: OutputFormat
+    /// Translate the balloons an external LLM skipped with the local model.
+    var recoverWithLocalModel: Bool
 
     /// Vision codes for the source language, among those this Mac can read.
     var recognitionLanguages: [String] {
@@ -92,19 +107,26 @@ struct PipelineSettings {
             samplesFolder: samples.isEmpty ? defaultSamplesFolder : URL(fileURLWithPath: samples, isDirectory: true),
             source: source,
             target: target,
-            keepSounds: defaults.bool(forKey: SettingsKey.keepSounds)
+            keepSounds: defaults.bool(forKey: SettingsKey.keepSounds),
+            outputFormat: OutputFormat(rawValue: defaults.string(forKey: SettingsKey.outputFormat) ?? "") ?? .cbz,
+            recoverWithLocalModel: defaults.bool(forKey: SettingsKey.recoverWithLocalModel)
         )
     }
 
     /// Full books go to the library (or next to the PDF); partial ones to
-    /// the samples folder, named after the scope and the model.
-    func outputURL(for pdf: URL, scope: TranslationScope) -> URL {
-        if scope.isPartial {
-            return samplesFolder.appendingPathComponent(
-                ComicInfo.partialName(for: pdf.lastPathComponent, scope: scope, model: model, target: target))
+    /// the samples folder, named after the scope and `label` (the model, or
+    /// "external"). One URL per output format.
+    func outputURLs(for pdf: URL, scope: TranslationScope, label: String) -> [URL] {
+        outputFormat.extensions.map { ext in
+            if scope.isPartial {
+                return samplesFolder.appendingPathComponent(
+                    ComicInfo.partialName(for: pdf.lastPathComponent, scope: scope, model: label,
+                                          target: target, fileExtension: ext))
+            }
+            let folder = outputFolder ?? pdf.deletingLastPathComponent()
+            return folder.appendingPathComponent(
+                ComicInfo.outputName(for: pdf.lastPathComponent, target: target, fileExtension: ext))
         }
-        let folder = outputFolder ?? pdf.deletingLastPathComponent()
-        return folder.appendingPathComponent(ComicInfo.outputName(for: pdf.lastPathComponent, target: target))
     }
 }
 
@@ -139,12 +161,16 @@ struct PageResult {
     /// Size in pixels of the full-size page; balloon rects refer to it.
     let imageSize: CGSize
     let balloons: [BalloonInfo]
+    /// Done in an earlier run and reused.
+    var reused = false
 }
 
 enum PipelineEvent {
     case started(pages: Int)
     case stage(page: Int, total: Int, PipelineStage, detail: String)
     case pageFinished(PageResult)
+    /// A page read for an export (no translation).
+    case pageAnalysed(seconds: TimeInterval)
     case log(LogEntry.Level, String)
 }
 
@@ -264,7 +290,24 @@ final class PageProcessor: @unchecked Sendable {
     }
 }
 
-/// PDF in, translated CBZ out. Runs off the main actor.
+/// Where the translations come from.
+enum TranslationSource {
+    /// The local Ollama model.
+    case local
+    /// A reply from an external LLM for an exported book. Balloons it
+    /// skipped are translated with the local model when `recoverLocally`.
+    case external(manifest: ExportManifest, replies: [String: String], recoverLocally: Bool)
+
+    var isExternal: Bool {
+        if case .external = self { return true }
+        return false
+    }
+}
+
+/// PDF in, translated CBZ and/or PDF out. Runs off the main actor.
+///
+/// Every finished page is saved in a work folder; translating the same book
+/// again with the same settings reuses those pages and continues.
 final class TranslationPipeline: @unchecked Sendable {
     typealias Events = @Sendable (PipelineEvent) async -> Void
 
@@ -276,65 +319,139 @@ final class TranslationPipeline: @unchecked Sendable {
         self.processor = PageProcessor(settings: settings, client: client)
     }
 
-    func process(pdf: URL, scope: TranslationScope, output: URL, events: Events) async throws {
+    // MARK: - Translating
+
+    func process(pdf: URL, bookKey: String, scope: TranslationScope, outputs: [URL],
+                 source: TranslationSource, events: Events) async throws {
         guard let document = PDFDocument(url: pdf) else { throw ImagingError.cannotOpenPDF }
-        let indices = scope.pageIndices(pageCount: document.pageCount)
-        guard !indices.isEmpty else { throw PipelineError.noPages }
         let title = pdf.deletingPathExtension().lastPathComponent
         let bookStart = Date()
 
-        await events(.started(pages: indices.count))
-        await events(.log(.info, "Started “\(title)”: \(indices.count) of \(document.pageCount) pages "
-                          + "(\(scope.label.lowercased())), \(settings.source.name) → \(settings.target.name), "
-                          + "model \(settings.model)"))
+        // Pages, render size and the label used in logs and names.
+        let pageNumbers: [Int]
+        let longSide: CGFloat
+        let label: String
+        var manifestPages: [Int: ExportPage] = [:]
+        var replyDigest = ""
+        switch source {
+        case .local:
+            pageNumbers = scope.pageIndices(pageCount: document.pageCount).map { $0 + 1 }
+            longSide = settings.longSide
+            label = settings.model
+        case let .external(manifest, replies, _):
+            pageNumbers = manifest.pages.map(\.pageNumber).filter { $0 <= document.pageCount }
+            longSide = CGFloat(manifest.longSide)
+            label = "external"
+            for page in manifest.pages { manifestPages[page.pageNumber] = page }
+            replyDigest = StableHash.fingerprint(replies.keys.sorted().map { "\($0)=\(replies[$0] ?? "")" })
+        }
+        guard !pageNumbers.isEmpty else { throw PipelineError.noPages }
 
-        try FileManager.default.createDirectory(at: output.deletingLastPathComponent(),
-                                                withIntermediateDirectories: true)
-        let partial = output.deletingLastPathComponent()
-            .appendingPathComponent(".\(output.lastPathComponent).part")
-        let writer = try ZipWriter(url: partial)
-        var finished = false
-        defer {
-            if !finished { try? FileManager.default.removeItem(at: partial) }
+        // Resume what was done with the same settings; otherwise start over.
+        let fingerprint = StableHash.fingerprint([
+            label, replyDigest, settings.source.code, settings.target.code, "\(Int(longSide))",
+            "\(settings.jpegQuality)", "\(settings.keepSounds)", settings.style.fontName,
+            "\(settings.style.uppercase)", scope.label, "\(settings.useContext)"
+        ])
+        let work = WorkFolder(bookKey: bookKey, scope: scope, target: settings.target)
+        var state = work.load() ?? ResumeState(fingerprint: fingerprint)
+        if state.fingerprint != fingerprint {
+            if !state.pages.isEmpty {
+                await events(.log(.info, "The settings changed since “\(title)” was interrupted: starting over."))
+            }
+            work.remove()
+            state = ResumeState(fingerprint: fingerprint)
+        }
+        let reusable = pageNumbers.filter { number in
+            state.record(for: number).map { FileManager.default.fileExists(atPath: work.file($0.file).path) } ?? false
         }
 
-        var context: [(source: String, translation: String)] = []
-        var written = 0
-        var keptTotal = 0
-        for (offset, index) in indices.enumerated() {
+        await events(.started(pages: pageNumbers.count))
+        var startLine = "Started “\(title)”: \(pageNumbers.count) of \(document.pageCount) pages "
+            + "(\(scope.label.lowercased())), \(settings.source.name) → \(settings.target.name), "
+        if case let .external(manifest, replies, _) = source {
+            startLine += "external translation: \(replies.count) lines read for \(manifest.balloonCount) balloons"
+        } else {
+            startLine += "model \(settings.model)"
+        }
+        await events(.log(.info, startLine))
+        if !reusable.isEmpty {
+            await events(.log(.info, "Resuming: \(reusable.count) pages were done in an earlier run and are reused."))
+        }
+
+        var context: [(source: String, translation: String)] = state.context.compactMap {
+            $0.count == 2 ? (source: $0[0], translation: $0[1]) : nil
+        }
+        var untranslatedTotal = 0
+        var recoveredTotal = 0
+        var noTextPages = 0
+        var soundsTotal = 0
+        for (offset, pageNumber) in pageNumbers.enumerated() {
             try Task.checkCancellation()
             let ordinal = offset + 1
-            let pageNumber = index + 1
             let pageStart = Date()
 
-            await events(.stage(page: ordinal, total: indices.count, .rendering, detail: "Page \(pageNumber)"))
-            guard let page = document.page(at: index), let original = processor.render(page) else {
+            if let record = state.record(for: pageNumber),
+               let jpeg = try? Data(contentsOf: work.file(record.file)) {
+                await events(.pageFinished(PageResult(
+                    ordinal: ordinal, total: pageNumbers.count, pageNumber: pageNumber, seconds: record.seconds,
+                    jpeg: jpeg, thumbnail: ImageEncoding.decode(jpeg).flatMap { ImageEncoding.thumbnail($0, maxSide: 240) },
+                    imageSize: CGSize(width: record.width, height: record.height),
+                    balloons: record.balloons.map(BalloonInfo.init(record:)), reused: true)))
+                continue
+            }
+
+            await events(.stage(page: ordinal, total: pageNumbers.count, .rendering, detail: "Page \(pageNumber)"))
+            guard let page = document.page(at: pageNumber - 1),
+                  let original = PDFRasterizer.render(page, longSide: longSide) else {
                 await events(.log(.warning, "Page \(pageNumber) could not be rendered and was skipped."))
                 continue
             }
 
-            await events(.stage(page: ordinal, total: indices.count, .readingText, detail: "Page \(pageNumber)"))
-            let blocks = try processor.readBlocks(original)
+            let blocks: [TextBlock]
+            if source.isExternal {
+                blocks = manifestPages[pageNumber]?.balloons.map(\.block) ?? []
+            } else {
+                await events(.stage(page: ordinal, total: pageNumbers.count, .readingText, detail: "Page \(pageNumber)"))
+                blocks = try processor.readBlocks(original)
+            }
+
             var result = original
-            var balloons: [BalloonInfo] = []
+            var records: [BalloonRecord] = []
             if blocks.isEmpty {
-                await events(.log(.info, "Page \(pageNumber): no text found."))
+                noTextPages += 1
+                await events(.log(.info, "Page \(pageNumber): no text found; kept as it is, without asking the model."))
             } else {
                 let count = blocks.count == 1 ? "1 balloon" : "\(blocks.count) balloons"
-                await events(.stage(page: ordinal, total: indices.count, .translating,
-                                    detail: "\(count) with \(settings.model)"))
-                let translation = try await processor.translatePage(blocks, context: context, model: settings.model)
+                await events(.stage(page: ordinal, total: pageNumbers.count, .translating,
+                                    detail: source.isExternal ? "\(count) from the external translation" : "\(count) with \(settings.model)"))
+                let translation: PageProcessor.PageTranslation
+                switch source {
+                case .local:
+                    translation = try await processor.translatePage(blocks, context: context, model: settings.model)
+                    if translation.attempts > 1 {
+                        await events(.log(.warning, "Page \(pageNumber): the model's reply was incomplete; asked again."))
+                    }
+                case let .external(_, replies, recoverLocally):
+                    let stored = manifestPages[pageNumber]?.balloons ?? []
+                    let (external, recovered) = try await externalTranslation(
+                        stored: stored, blocks: blocks, replies: replies, recoverLocally: recoverLocally, context: context)
+                    translation = external
+                    if !recovered.isEmpty {
+                        recoveredTotal += recovered.count
+                        await events(.log(.info, "Page \(pageNumber): \(recovered.count) balloons missing from the "
+                                          + "external reply were translated locally (\(recovered.joined(separator: ", ")))."))
+                    }
+                }
                 if translation.sounds > 0 {
+                    soundsTotal += translation.sounds
                     let kept = blocks.indices.filter { translation.kinds[$0] == .sound }
                         .map { "“\(blocks[$0].text)”" }.joined(separator: ", ")
-                    await events(.log(.info, "Page \(pageNumber): left \(translation.sounds) sound"
-                                      + (translation.sounds == 1 ? "" : "s") + " as \(translation.sounds == 1 ? "it is" : "they are"): \(kept)."))
-                }
-                if translation.attempts > 1 {
-                    await events(.log(.warning, "Page \(pageNumber): the model's reply was incomplete; asked again."))
+                    await events(.log(.info, "Page \(pageNumber): left \(translation.sounds) "
+                                      + (translation.sounds == 1 ? "sound as it is" : "sounds as they are") + ": \(kept)."))
                 }
                 if translation.missing > 0 {
-                    keptTotal += translation.missing
+                    untranslatedTotal += translation.missing
                     await events(.log(.warning, "Page \(pageNumber): \(translation.missing) of \(blocks.count) "
                                       + "balloons left untranslated."))
                 }
@@ -343,39 +460,160 @@ final class TranslationPipeline: @unchecked Sendable {
                     .map { (source: blocks[$0].text, translation: translation.texts[$0]) }
                 context = Array((context + translatedPairs).suffix(10))
 
-                await events(.stage(page: ordinal, total: indices.count, .lettering, detail: count))
+                await events(.stage(page: ordinal, total: pageNumbers.count, .lettering, detail: count))
                 result = processor.letter(original, blocks: blocks, translation: translation)
-                balloons = PageProcessor.balloons(blocks, translation)
+                records = blocks.indices.map { index in
+                    BalloonRecord(id: BalloonID.make(page: pageNumber, index: index + 1), block: blocks[index],
+                                  translation: translation.texts[index], kind: translation.kinds[index].record)
+                }
             }
 
-            await events(.stage(page: ordinal, total: indices.count, .saving, detail: "Page \(pageNumber)"))
-            written += 1
+            await events(.stage(page: ordinal, total: pageNumbers.count, .saving, detail: "Page \(pageNumber)"))
             let jpeg = try ImageEncoding.jpeg(result, quality: settings.jpegQuality)
-            try writer.add(name: String(format: "%04d.jpg", written), contents: jpeg)
+            let fileName = String(format: "%04d.jpg", pageNumber)
+            try FileManager.default.createDirectory(at: work.url, withIntermediateDirectories: true)
+            try jpeg.write(to: work.file(fileName), options: .atomic)
+            let points = PDFRasterizer.pointSize(page)
+            let seconds = Date().timeIntervalSince(pageStart)
+            state.add(PageRecord(pageNumber: pageNumber, file: fileName,
+                                 width: Double(result.width), height: Double(result.height),
+                                 pointWidth: Double(points.width), pointHeight: Double(points.height),
+                                 seconds: seconds, balloons: records))
+            state.context = context.map { [$0.source, $0.translation] }
+            try work.save(state)
 
             await events(.pageFinished(PageResult(
-                ordinal: ordinal, total: indices.count, pageNumber: pageNumber,
-                seconds: Date().timeIntervalSince(pageStart),
+                ordinal: ordinal, total: pageNumbers.count, pageNumber: pageNumber, seconds: seconds,
                 jpeg: jpeg, thumbnail: ImageEncoding.thumbnail(result, maxSide: 240),
-                imageSize: CGSize(width: result.width, height: result.height), balloons: balloons)))
+                imageSize: CGSize(width: result.width, height: result.height),
+                balloons: records.map(BalloonInfo.init(record:)), reused: false)))
         }
 
-        let info = ComicInfo.xml(title: title, pageCount: written, rightToLeft: settings.rightToLeft,
-                                 language: settings.target)
-        try writer.add(name: "ComicInfo.xml", contents: Data(info.utf8))
-        try writer.finish()
-
-        if FileManager.default.fileExists(atPath: output.path) {
-            try FileManager.default.removeItem(at: output)
+        // Assemble the outputs from the work folder, in page order.
+        let done = pageNumbers.compactMap { state.record(for: $0) }
+            .filter { FileManager.default.fileExists(atPath: work.file($0.file).path) }
+        for output in outputs {
+            await events(.stage(page: pageNumbers.count, total: pageNumbers.count, .saving,
+                                detail: "Writing \(output.lastPathComponent)"))
+            if output.pathExtension.lowercased() == "pdf" {
+                try OutputWriter.writePDF(pages: done.map { (jpeg: work.file($0.file), size: CGSize(width: $0.pointWidth, height: $0.pointHeight)) },
+                                          to: output, title: title)
+            } else {
+                let info = ComicInfo.xml(title: title, pageCount: done.count, rightToLeft: settings.rightToLeft,
+                                         language: settings.target)
+                try OutputWriter.writeCBZ(pages: done.map { work.file($0.file) }, to: output, comicInfo: info)
+            }
         }
-        try FileManager.default.moveItem(at: partial, to: output)
-        finished = true
+        work.remove()
 
         let elapsed = Date().timeIntervalSince(bookStart)
-        let perPage = written > 0 ? elapsed / Double(written) : 0
+        let fresh = max(1, done.count - reusable.count)
         var summary = "Finished “\(title)” in \(ProgressEstimator.format(elapsed)) "
-            + "(\(String(format: "%.1f", perPage)) s per page): \(output.lastPathComponent)"
-        if keptTotal > 0 { summary += ". \(keptTotal) balloons left untranslated." }
+            + "(\(String(format: "%.1f", elapsed / Double(fresh))) s per page): "
+            + outputs.map(\.lastPathComponent).joined(separator: ", ") + "."
+        if noTextPages > 0 { summary += " \(noTextPages) pages without text were kept without asking the model." }
+        if soundsTotal > 0 { summary += " \(soundsTotal) sounds were left as they are." }
+        if recoveredTotal > 0 { summary += " \(recoveredTotal) balloons were translated locally." }
+        if untranslatedTotal > 0 { summary += " \(untranslatedTotal) balloons were left untranslated." }
         await events(.log(.info, summary))
+    }
+
+    /// Takes the external translation for each balloon; balloons it skipped
+    /// are translated with the local model when allowed, with the page's
+    /// external lines as context.
+    private func externalTranslation(stored: [BalloonRecord], blocks: [TextBlock], replies: [String: String],
+                                     recoverLocally: Bool, context: [(source: String, translation: String)])
+        async throws -> (PageProcessor.PageTranslation, [String]) {
+        var texts = blocks.map(\.text)
+        var kinds = [BalloonInfo.Kind](repeating: .untranslated, count: blocks.count)
+        var missing: [Int] = []
+        for index in blocks.indices {
+            let record = index < stored.count ? stored[index] : nil
+            if record?.kind == .sound {
+                kinds[index] = .sound
+            } else if let id = record?.id, let text = replies[id] {
+                texts[index] = text
+                kinds[index] = .translated
+            } else {
+                missing.append(index)
+            }
+        }
+        var recovered: [String] = []
+        if recoverLocally, !missing.isEmpty {
+            let pagePairs = blocks.indices.filter { kinds[$0] == .translated }
+                .map { (source: blocks[$0].text, translation: texts[$0]) }
+            let local = try await processor.translate(missing.map { blocks[$0].text },
+                                                      context: Array((context + pagePairs).suffix(12)),
+                                                      model: settings.model)
+            for (offset, index) in missing.enumerated() where local.texts[offset] != blocks[index].text {
+                texts[index] = local.texts[offset]
+                kinds[index] = .translated
+                recovered.append(index < stored.count ? stored[index].id : "#\(index + 1)")
+            }
+        }
+        return (PageProcessor.PageTranslation(texts: texts, kinds: kinds, attempts: 1), recovered)
+    }
+
+    // MARK: - Exporting
+
+    /// Reads the text of the chosen pages (render, OCR, balloons) and returns
+    /// the manifest for an external translation. Nothing is translated.
+    func export(pdf: URL, bookKey: String, scope: TranslationScope, events: Events) async throws -> ExportManifest {
+        guard let document = PDFDocument(url: pdf) else { throw ImagingError.cannotOpenPDF }
+        let indices = scope.pageIndices(pageCount: document.pageCount)
+        guard !indices.isEmpty else { throw PipelineError.noPages }
+        let title = pdf.deletingPathExtension().lastPathComponent
+        await events(.started(pages: indices.count))
+        await events(.log(.info, "Reading the text of “\(title)” for an external translation: \(indices.count) pages."))
+
+        var pages: [ExportPage] = []
+        for (offset, index) in indices.enumerated() {
+            try Task.checkCancellation()
+            let start = Date()
+            let pageNumber = index + 1
+            await events(.stage(page: offset + 1, total: indices.count, .rendering, detail: "Page \(pageNumber)"))
+            guard let page = document.page(at: index), let image = PDFRasterizer.render(page, longSide: settings.longSide) else {
+                await events(.log(.warning, "Page \(pageNumber) could not be rendered and was skipped."))
+                continue
+            }
+            await events(.stage(page: offset + 1, total: indices.count, .readingText, detail: "Page \(pageNumber)"))
+            let blocks = try processor.readBlocks(image)
+            let balloons = blocks.enumerated().map { position, block -> BalloonRecord in
+                let sound = settings.keepSounds && Interjection.isSoundOnly(block.text, sourceCode: settings.source.code)
+                let limit = sound ? nil : ExternalTranslation.maxCharacters(
+                    width: Double(block.rect.width), height: Double(block.rect.height), lineHeight: Double(block.lineHeight))
+                return BalloonRecord(id: BalloonID.make(page: pageNumber, index: position + 1), block: block,
+                                     kind: sound ? .sound : nil, maxCharacters: limit)
+            }
+            pages.append(ExportPage(pageNumber: pageNumber, width: Double(image.width), height: Double(image.height),
+                                    balloons: balloons))
+            await events(.pageAnalysed(seconds: Date().timeIntervalSince(start)))
+        }
+        return ExportManifest(bookKey: bookKey, title: title, pdfPath: pdf.standardizedFileURL.path,
+                              sourceCode: settings.source.code, targetCode: settings.target.code,
+                              scopeLabel: scope.label, longSide: Double(settings.longSide), pages: pages)
+    }
+}
+
+extension BalloonInfo.Kind {
+    var record: BalloonRecord.Kind {
+        switch self {
+        case .translated: return .translated
+        case .sound: return .sound
+        case .untranslated: return .untranslated
+        }
+    }
+}
+
+extension BalloonInfo {
+    init(record: BalloonRecord) {
+        let kind: Kind
+        switch record.kind {
+        case .translated: kind = .translated
+        case .sound: kind = .sound
+        default: kind = .untranslated
+        }
+        self.init(rect: record.block.rect, source: record.source,
+                  translation: record.translation ?? record.source, kind: kind)
     }
 }

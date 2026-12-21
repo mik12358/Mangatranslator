@@ -44,6 +44,14 @@ enum PDFRasterizer {
     }
 }
 
+extension PDFRasterizer {
+    /// Size of the page in points, as displayed (rotation applied).
+    static func pointSize(_ page: PDFPage) -> CGSize {
+        let box = page.bounds(for: .cropBox)
+        return abs(page.rotation) % 180 == 90 ? CGSize(width: box.height, height: box.width) : box.size
+    }
+}
+
 enum TextRecognizer {
     /// The languages Apple Vision can read on this Mac.
     static func supportedLanguages() -> [String] {

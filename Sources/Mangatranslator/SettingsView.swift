@@ -15,6 +15,8 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.overwrite) private var overwrite = false
     @AppStorage(SettingsKey.samplesFolder) private var samplesFolder = ""
     @AppStorage(SettingsKey.keepSounds) private var keepSounds = true
+    @AppStorage(SettingsKey.outputFormat) private var outputFormat = "cbz"
+    @AppStorage(SettingsKey.recoverWithLocalModel) private var recoverWithLocalModel = true
 
     private static let suggestedFonts = [
         "AvenirNextCondensed-DemiBold",
@@ -37,6 +39,8 @@ struct SettingsView: View {
                 Toggle("Give the model the previous page's lines as context", isOn: $useContext)
                 Toggle("Leave sounds as they are (grunts, sighs, laughs such as “AUHH…”, “HMM”, “HA HA”)",
                        isOn: $keepSounds)
+                Toggle("When importing an external translation, translate the balloons it skipped with this model",
+                       isOn: $recoverWithLocalModel)
             }
             Section("Lettering") {
                 Picker("Font", selection: $fontName) {
@@ -49,6 +53,9 @@ struct SettingsView: View {
                 Toggle("All caps", isOn: $uppercase)
             }
             Section("Output") {
+                Picker("Format", selection: $outputFormat) {
+                    ForEach(OutputFormat.allCases) { Text($0.label).tag($0.rawValue) }
+                }
                 Picker("Page size (long side)", selection: $longSide) {
                     ForEach([1600, 2000, 2400, 3000, 3600], id: \.self) { Text("\($0) px").tag($0) }
                 }

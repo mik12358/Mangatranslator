@@ -218,6 +218,7 @@ struct LanguageBar: View {
                 }
             }
             .disabled(model.isRunning)
+            .onChange(of: target) { _, _ in model.refreshResumable() }
             if source == target {
                 Text("Choose two different languages.").font(.caption).foregroundStyle(.red)
             } else if Language.with(code: source)?.experimentalSource == true {
@@ -261,10 +262,24 @@ struct OutputFolderRow: View {
 
 // MARK: - Books
 
+/// Lets the user pick the reply files of an external LLM for a book.
+@MainActor
+func chooseReply(for job: AppModel.Job, model: AppModel) {
+    let panel = NSOpenPanel()
+    panel.allowedContentTypes = [.plainText, UTType(filenameExtension: "md") ?? .plainText]
+    panel.allowsMultipleSelection = true
+    panel.message = "Choose the external LLM's reply for “\(job.title)” (one or more files)"
+    panel.prompt = "Import"
+    if panel.runModal() == .OK, !panel.urls.isEmpty {
+        model.importTranslation(for: job.id, files: panel.urls)
+    }
+}
+
 struct JobList: View {
     @EnvironmentObject private var model: AppModel
     let isTargeted: Bool
     @State private var editing: ScopeEditor.Request?
+    @State private var exporting: ExportSheet.Request?
 
     var body: some View {
         Group {
@@ -302,6 +317,9 @@ struct JobList: View {
         .sheet(item: $editing) { request in
             ScopeEditor(request: request)
         }
+        .sheet(item: $exporting) { request in
+            ExportSheet(request: request)
+        }
     }
 
     @ViewBuilder
@@ -317,6 +335,17 @@ struct JobList: View {
                     Button("\(percent)%") { model.setScope(.sample(percent: percent), for: ids) }
                 }
                 Button("Custom…") { editing = .init(ids: ids, kind: .sample) }
+            }
+            Divider()
+            Button("Export for External LLM…") { exporting = .init(ids: ids) }
+                .disabled(model.isRunning)
+            if ids.count == 1, let job = model.jobs.first(where: { ids.contains($0.id) }) {
+                Button("Import Translation…") { chooseReply(for: job, model: model) }
+                    .disabled(model.isRunning || !job.hasExport)
+            }
+            if model.jobs.contains(where: { ids.contains($0.id) && $0.resumablePages > 0 }) {
+                Button("Start Over") { model.startOver(ids) }
+                    .disabled(model.isRunning)
             }
             Divider()
             Button("Show PDF in Finder") {
@@ -358,7 +387,18 @@ struct JobRow: View {
             }
             HStack {
                 Text("\(job.plannedPages) of \(job.pageCount) pages")
+                if job.resumablePages > 0, job.status != .running {
+                    Text("· \(job.resumablePages) done earlier, will resume")
+                        .foregroundStyle(.orange)
+                        .help("Translating again continues from these pages. Use Start Over in the menu to discard them.")
+                }
                 Spacer()
+                if job.hasExport, job.status != .running {
+                    Button("Import…") { chooseReply(for: job, model: model) }
+                        .buttonStyle(.borderless)
+                        .disabled(model.isRunning)
+                        .help("Import the external LLM's reply for this book")
+                }
                 Text(statusText)
                     .foregroundStyle(job.status == .running ? Color.accentColor : .secondary)
                 if model.hasReview(job.id) {
@@ -396,6 +436,7 @@ struct JobRow: View {
         case .running: return "gearshape.2"
         case .done: return "checkmark.circle.fill"
         case .skipped: return "arrow.uturn.right.circle"
+        case .exported: return "square.and.arrow.up"
         case .cancelled: return "stop.circle"
         case .failed: return "exclamationmark.triangle.fill"
         }
@@ -417,6 +458,7 @@ struct JobRow: View {
         case .running: return "Translating…"
         case .done: return job.scope.isPartial ? "Sample saved" : "Done"
         case .skipped: return "Already translated"
+        case .exported: return "Exported, waiting for the reply"
         case .cancelled: return "Stopped"
         case .failed: return "Failed"
         }
@@ -630,5 +672,73 @@ extension String {
     var capitalizedFirst: String {
         guard let first else { return self }
         return first.uppercased() + dropFirst()
+    }
+}
+
+/// Options for exporting books to an external LLM.
+struct ExportSheet: View {
+    struct Request: Identifiable {
+        let id = UUID()
+        let ids: Set<AppModel.Job.ID>
+    }
+
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let request: Request
+    @AppStorage(SettingsKey.exportSplit) private var split = false
+    @AppStorage(SettingsKey.exportSplitPages) private var splitPages = 50
+    @AppStorage(SettingsKey.exportGlossary) private var glossary = true
+    @AppStorage(SettingsKey.exportsFolder) private var folderPath = ""
+
+    private var folder: URL {
+        folderPath.isEmpty ? AppFolders.defaultExports : URL(fileURLWithPath: folderPath, isDirectory: true)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Export for an external LLM").font(.headline)
+            Text("The app reads the text of the chosen pages and writes a Markdown file with translation "
+                 + "instructions and every balloon. Give it to an LLM such as Claude, save the reply as a text "
+                 + "file, then choose Import Translation on the book.")
+                .fixedSize(horizontal: false, vertical: true)
+            Label("Only the text of the balloons leaves your Mac, never the images.", systemImage: "lock.shield")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            Toggle("Add a glossary of names and recurring terms to fill in", isOn: $glossary)
+            HStack {
+                Toggle("Split into one file every", isOn: $split)
+                Stepper("\(splitPages) pages", value: $splitPages, in: 5...500, step: 5)
+                    .disabled(!split)
+            }
+            HStack {
+                Text("Folder:")
+                Text(folder.path).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+                Spacer()
+                Button("Choose…") {
+                    let panel = NSOpenPanel()
+                    panel.canChooseFiles = false
+                    panel.canChooseDirectories = true
+                    panel.canCreateDirectories = true
+                    if panel.runModal() == .OK, let url = panel.url { folderPath = url.path }
+                }
+            }
+            Text("The book's page setting applies (all pages, a range or a sample). Keep the same setting "
+                 + "when you import the reply.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Export") {
+                    model.export(request.ids, options: .init(split: split, splitPages: splitPages,
+                                                             glossary: glossary, folder: folder))
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 520)
     }
 }
