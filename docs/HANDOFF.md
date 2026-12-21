@@ -1,6 +1,6 @@
 # Project state (20 December 2026)
 
-The project was written in a Claude chat that had no Swift compiler. CI is green: the app builds, and the core tests pass on Linux and on macOS. Milestones M1–M4 of `docs/ROADMAP.md` are implemented. Pre-release `v0.0.1-beta.1` was published. Michele's first try found two Ollama servers on his Mac, which was fixed on his Mac and made visible in the app. M5 (languages, app icon) followed in `v0.0.1-beta.2`. Michele translated a real book with beta.2 and found it working. Release **0.0.1** then added three things: sounds left as they are, browsing the translated pages, and download progress and system gauges. See `docs/ROADMAP.md`.
+The project was written in a Claude chat that had no Swift compiler. CI is green: the app builds, and the core tests pass on Linux and on macOS. Milestones M1–M4 of `docs/ROADMAP.md` are implemented. Pre-release `v0.0.1-beta.1` was published. Michele's first try found two Ollama servers on his Mac, which was fixed on his Mac and made visible in the app. M5 (languages, app icon) followed in `v0.0.1-beta.2`. Michele translated a real book with beta.2 and found it working. Release **0.0.1** then added three things: sounds left as they are, browsing the translated pages, and download progress and system gauges. See `docs/ROADMAP.md`. Next: M7, translation with an external LLM (export to Markdown, import the reply, recover missing balloons with the local model), agreed on 21 December 2026 and waiting for Michele's go-ahead.
 
 ## Decisions made by Michele
 

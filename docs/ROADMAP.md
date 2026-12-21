@@ -118,6 +118,30 @@ Requested by Michele on 20 December 2026 and done the same evening, in release 0
    - The arithmetic is in `SystemStats` (`MangaCore`), with tests.
    - The readings come from Mach (`host_statistics64`, `host_processor_info`) and from IOKit (`IOAccelerator` "Device Utilization %").
 
+## M7 — Translation with an external LLM (export and import) ⬜
+
+Agreed with Michele on 21 December 2026; he accepted all the proposals below. The goal is to use a large model such as Claude, which sees the whole book at once (consistent names and voices), for the translation, while the app does the local work (rendering, OCR, balloons, lettering, CBZ).
+
+1. **Export.** From a book's row (also for several selected books), the app runs only the local part (render, OCR, grouping) and writes one Markdown file per book.
+   - **Translation instructions:** source and target languages, a colloquial tone, honorifics, sounds left as they are, and the exact reply format.
+   - **Glossary (optional, on by default):** the proper names found in the book, which Michele can fill in before sending the file (keep, or translate as…). Useful for long series.
+   - **Balloons:** every balloon with a stable ID, grouped by page, for example `[p012-b03] I CAN'T BELIEVE YOU DID THAT!`.
+   - **Length hint:** an approximate maximum length per balloon ("max ~45 characters"), worked out from the space available for lettering.
+   - **Sounds:** balloons that are only a sound are marked "keep as is".
+   - **Identifier:** a header with the book's ID, to match the reply to the stored data.
+   - **Scope:** the book's scope (all, range, sample) applies.
+2. **Splitting (optional):** "split every N pages" (50 by default when enabled) writes several files, for replies too long for one answer. Default: one file per book.
+3. **Stored data:** the balloon geometry and page data are kept in the app's own folder (`~/Library/Application Support/Mangatranslator/Exports/<book ID>/`), not next to the Markdown, so that Michele only handles the `.md`.
+4. **Import.** "Import Translation…" on the book's row accepts one or more reply files.
+   - **Reading the reply:** the app keeps only the lines with a valid ID and ignores everything else (extra text, code fences, headings).
+   - **Duplicates:** a duplicate ID takes the last one.
+   - **Summary:** it reports how many balloons were found ("1,482 of 1,500 balloons").
+   - **Output:** it letters the pages and writes the CBZ as usual. Preview, Review, the log and samples work as for local translation; a sample is named after the external source, for example `[ITA sample 10% external]`.
+   - **Importing again:** a corrected file can be imported again at any time.
+5. **Missing balloons recovered with the local model (option, on by default).** Balloons the external LLM skipped can be translated with the local Ollama model during the import, page by page, with the external translations of the same page as context, so the style stays close. Each one is listed in the log as "translated locally". When the option is off, missing balloons keep their original lettering, are outlined in orange and are listed in the log.
+6. **Privacy:** only the balloon text leaves the Mac, never the images. External translation is an explicit choice, never the default, and the export window says so.
+7. **Core:** the Markdown writer, the reply parser (including imperfect replies: missing lines, extra text, code fences, duplicate or unknown IDs), the length hint and the splitting go in `MangaCore`, with tests.
+
 ## Later ideas (not scheduled; each needs Michele's approval)
 
 - A **TranslateGemma** engine that translates one balloon at a time with its fixed prompt. It is worth doing only if the M4 comparison shows a clear gain.
