@@ -35,6 +35,19 @@ struct MainView: View {
             if !replies.isEmpty { model.importDroppedReplies(replies) }
             return true
         } isTargeted: { isTargeted = $0 }
+        .alert(item: $model.pendingImport) { pending in
+            Alert(
+                title: Text("Part of the translation is still missing"),
+                message: Text("“\(pending.title)”: \(pending.coverage.found) of \(pending.coverage.wanted) balloons "
+                              + "have been received. If the LLM wrote more files, wait and import (or drop) them too; "
+                              + "they are added to these lines."),
+                primaryButton: .default(Text("Wait for the Rest")),
+                secondaryButton: .destructive(Text(model.settings.recoverWithLocalModel
+                                                   ? "Apply Now (Translate the Rest Locally)"
+                                                   : "Apply Now")) {
+                    model.applyReceived(pending.jobID)
+                })
+        }
         .task {
             await model.refreshOllama(autoStart: autoStartOllama)
             // Keep the list of loaded models current.
@@ -348,6 +361,12 @@ struct JobList: View {
                 Button("Import Translation…") { chooseReply(for: job, model: model) }
                     .disabled(model.isRunning || !job.hasExport)
             }
+            if ids.count == 1, let job = model.jobs.first(where: { ids.contains($0.id) }), job.received != nil {
+                Button("Apply Received Translation") { model.applyReceived(job.id) }
+                    .disabled(model.isRunning)
+                Button("Clear Imported Lines") { model.clearReceived(ids) }
+                    .disabled(model.isRunning)
+            }
             if model.jobs.contains(where: { ids.contains($0.id) && $0.resumablePages > 0 }) {
                 Button("Start Over") { model.startOver(ids) }
                     .disabled(model.isRunning)
@@ -398,11 +417,21 @@ struct JobRow: View {
                         .help("Translating again continues from these pages. Use Start Over in the menu to discard them.")
                 }
                 Spacer()
+                if let received = job.received, !received.isComplete, job.status != .running {
+                    Text("\(received.found) of \(received.wanted) received")
+                        .foregroundStyle(.orange)
+                        .help("Lines of the external reply imported so far. Import the other files, "
+                              + "or choose Apply to translate the rest locally.")
+                    Button("Apply") { model.applyReceived(job.id) }
+                        .buttonStyle(.borderless)
+                        .disabled(model.isRunning)
+                }
                 if job.hasExport, job.status != .running {
                     Button("Import…") { chooseReply(for: job, model: model) }
                         .buttonStyle(.borderless)
                         .disabled(model.isRunning)
-                        .help("Import the external LLM's reply for this book")
+                        .help("Import the external LLM's reply for this book (one or more files; "
+                              + "files imported later are added to the earlier ones)")
                 }
                 Text(statusText)
                     .foregroundStyle(job.status == .running ? Color.accentColor : .secondary)

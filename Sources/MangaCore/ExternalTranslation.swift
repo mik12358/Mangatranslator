@@ -111,6 +111,12 @@ public enum ExternalTranslation {
             "Before delivering, read your translation once more from start to finish and correct agreement "
                 + "(gender and number), tenses and forms of address where they are inconsistent.",
             "",
+            "If the translation does not fit in one file, split it into several files named "
+                + "`\(replyFileName(title: title, target: target, part: part, parts: parts).replacingOccurrences(of: ".md", with: ""))"
+                + " - continued 2.md`, `… - continued 3.md` and so on. Every file starts with the same first line; "
+                + "each file continues from the first ID not yet delivered, without repeating lines; "
+                + "the Notes section goes in the first file only.",
+            "",
             "If you cannot create files, reply with the same content in a single code block. "
                 + "If it is too long for one message, stop at the end of a line and continue in the next message "
                 + "from the first missing ID."
@@ -225,6 +231,63 @@ public enum ExternalTranslation {
         }
         let notes = collected.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
         return notes.isEmpty ? nil : notes
+    }
+
+    // MARK: - Collecting replies
+
+    public struct Coverage: Equatable, Sendable {
+        public var found: Int
+        public var wanted: Int
+        public var missing: Int { max(0, wanted - found) }
+        public var isComplete: Bool { found >= wanted }
+
+        /// Apply without asking when almost everything is there: at most 5%
+        /// of the balloons, or 3 balloons, are missing.
+        public var isNearlyComplete: Bool {
+            missing <= max(3, Int((Double(wanted) * 0.05).rounded(.down)))
+        }
+    }
+
+    /// Balloons the reply should translate (sounds excluded) and how many it does.
+    public static func coverage(wanted: Set<String>, replies: [String: String]) -> Coverage {
+        Coverage(found: wanted.intersection(replies.keys).count, wanted: wanted.count)
+    }
+
+    /// Adds the lines of a new reply file to those received before; a later
+    /// line for the same balloon wins. Returns the merged lines and how many
+    /// were new and how many replaced earlier ones.
+    public static func merge(_ earlier: [String: String], with new: [String: String])
+        -> (lines: [String: String], added: Int, replaced: Int) {
+        var lines = earlier
+        var added = 0
+        var replaced = 0
+        for (id, text) in new {
+            if let old = lines[id] {
+                if old != text { replaced += 1 }
+            } else {
+                added += 1
+            }
+            lines[id] = text
+        }
+        return (lines, added, replaced)
+    }
+
+    /// True if a file name looks like a reply for this book, even when the
+    /// LLM changed spaces or punctuation ("Vagabond_20_ITA_reply_part_2.md").
+    public static func fileNameMatches(_ fileName: String, title: String, target: Language) -> Bool {
+        let expected = letters(title) + letters(target.fileCode) + "reply"
+        let actual = letters((fileName as NSString).deletingPathExtension)
+        return !letters(title).isEmpty && actual.hasPrefix(expected)
+    }
+
+    /// Share of a reply's IDs that belong to a book's balloons, between 0 and 1.
+    public static func overlap(replyIDs: Set<String>, bookIDs: Set<String>) -> Double {
+        guard !replyIDs.isEmpty else { return 0 }
+        return Double(replyIDs.intersection(bookIDs).count) / Double(replyIDs.count)
+    }
+
+    static func letters(_ text: String) -> String {
+        String(text.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init))
     }
 
     // MARK: - Import

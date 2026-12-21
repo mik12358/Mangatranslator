@@ -113,6 +113,30 @@ enum ExportStore {
         return try? decoder.decode(ExportManifest.self, from: data)
     }
 
+    /// Reply lines received so far for a book, from all the files imported.
+    static func replies(bookKey: String) -> [String: String] {
+        let url = root.appendingPathComponent(bookKey, isDirectory: true).appendingPathComponent("replies.json")
+        guard let data = try? Data(contentsOf: url) else { return [:] }
+        return (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
+    }
+
+    static func saveReplies(_ lines: [String: String], bookKey: String) throws {
+        let folder = root.appendingPathComponent(bookKey, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent("replies.json")
+        if lines.isEmpty {
+            try? FileManager.default.removeItem(at: url)
+        } else {
+            try JSONEncoder().encode(lines).write(to: url, options: .atomic)
+        }
+    }
+
+    /// The IDs a reply should translate (sounds excluded) and all the IDs.
+    static func ids(_ manifest: ExportManifest) -> (wanted: Set<String>, all: Set<String>) {
+        let balloons = manifest.pages.flatMap(\.balloons)
+        return (Set(balloons.filter { $0.kind != .sound }.map(\.id)), Set(balloons.map(\.id)))
+    }
+
     /// The newest export of the same PDF path, for a PDF changed since export.
     static func load(pdfPath: String) -> ExportManifest? {
         let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []

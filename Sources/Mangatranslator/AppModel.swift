@@ -54,6 +54,8 @@ final class AppModel: ObservableObject {
         var resumablePages = 0
         /// An export exists, so a reply can be imported.
         var hasExport = false
+        /// Reply lines received so far, against the balloons to translate.
+        var received: ExternalTranslation.Coverage?
 
         var title: String { url.deletingPathExtension().lastPathComponent }
         var plannedPages: Int {
@@ -122,6 +124,15 @@ final class AppModel: ObservableObject {
     /// Jump to each new page while translating; turned off when browsing.
     @Published var followProgress = true
     @Published var pullProgress: PullProgress?
+
+    /// A reply that arrived incomplete: apply now or wait for the rest.
+    struct PendingImport: Identifiable {
+        let id = UUID()
+        let jobID: Job.ID
+        let title: String
+        let coverage: ExternalTranslation.Coverage
+    }
+    @Published var pendingImport: PendingImport?
     @Published var selection = Set<Job.ID>()
     @Published var isRunning = false
     @Published var progress: RunProgress?
@@ -181,7 +192,13 @@ final class AppModel: ObservableObject {
             }
             let key = BookIdentity.key(for: url)
             var job = Job(url: url, pageCount: document.pageCount, bookKey: key)
-            job.hasExport = ExportStore.load(bookKey: key) != nil
+            if let manifest = ExportStore.load(bookKey: key) {
+                job.hasExport = true
+                let replies = ExportStore.replies(bookKey: key)
+                if !replies.isEmpty {
+                    job.received = ExternalTranslation.coverage(wanted: ExportStore.ids(manifest).wanted, replies: replies)
+                }
+            }
             job.resumablePages = workFolder(for: job).donePages()
             jobs.append(job)
         }
@@ -468,14 +485,19 @@ final class AppModel: ObservableObject {
     func importTranslation(for id: Job.ID, files: [URL]) {
         guard !isRunning, let index = jobs.firstIndex(where: { $0.id == id }) else { return }
         let job = jobs[index]
+        guard let manifest = manifest(for: job) else {
+            log.add(.error, "No export was found for “\(job.title)”. Export it first, then import the reply.")
+            return
+        }
         var replies: [String: String] = [:]
         var notes: [String] = []
+        var used: [URL] = []
         for file in files {
             guard let text = try? String(contentsOf: file, encoding: .utf8) else {
                 log.add(.error, "“\(file.lastPathComponent)” could not be read as text.")
                 continue
             }
-            if let info = ExternalTranslation.replyInfo(text), info.bookKey != job.bookKey {
+            if let info = ExternalTranslation.replyInfo(text), info.bookKey != manifest.bookKey {
                 let other = ExportStore.load(bookKey: info.bookKey)
                 if let other, other.pdfPath != job.url.standardizedFileURL.path {
                     log.add(.error, "“\(file.lastPathComponent)” is the reply for “\(other.title)”, not for "
@@ -487,7 +509,14 @@ final class AppModel: ObservableObject {
                             + "importing it into “\(job.title)” anyway.")
                 }
             }
-            replies.merge(ExternalTranslation.parseReply(text)) { _, new in new }
+            let lines = ExternalTranslation.parseReply(text)
+            if lines.isEmpty {
+                log.add(.warning, "“\(file.lastPathComponent)” has no translated lines (each line must start with "
+                        + "an ID such as [p012-b03]); skipped.")
+                continue
+            }
+            replies.merge(lines) { _, new in new }
+            used.append(file)
             if let found = ExternalTranslation.notes(fromReply: text) { notes.append(found) }
         }
         if !notes.isEmpty {
@@ -498,81 +527,161 @@ final class AppModel: ObservableObject {
                 log.add(.warning, "The translation notes could not be saved: \(error.localizedDescription)")
             }
         }
-        guard !replies.isEmpty else {
-            log.add(.error, "No translated lines were found in "
-                    + files.map { "“\($0.lastPathComponent)”" }.joined(separator: ", ")
-                    + ". Each line of the reply must start with an ID such as [p012-b03].")
-            return
+        guard !replies.isEmpty else { return }
+
+        // Add to what earlier files brought, and keep it for later imports.
+        let earlier = ExportStore.replies(bookKey: manifest.bookKey)
+        let merged = ExternalTranslation.merge(earlier, with: replies)
+        do {
+            try ExportStore.saveReplies(merged.lines, bookKey: manifest.bookKey)
+        } catch {
+            log.add(.warning, "The received lines could not be saved: \(error.localizedDescription)")
         }
-        var manifest = ExportStore.load(bookKey: job.bookKey)
-        if manifest == nil, let older = ExportStore.load(pdfPath: job.url.standardizedFileURL.path) {
-            log.add(.warning, "“\(job.title)” changed after it was exported; using the export of \(older.created.formatted()).")
-            manifest = older
-        }
-        guard let manifest else {
-            log.add(.error, "No export was found for “\(job.title)”. Export it first, then import the reply.")
-            return
-        }
-        let all = manifest.pages.flatMap(\.balloons)
-        let wanted = Set(all.filter { $0.kind != .sound }.map(\.id))
-        let found = wanted.intersection(replies.keys).count
-        let unknown = Set(replies.keys).subtracting(all.map(\.id)).count
-        var line = "Read the reply for “\(job.title)” (\(files.count) file\(files.count == 1 ? "" : "s")): "
-            + "\(found) of \(wanted.count) balloons translated."
+        let ids = ExportStore.ids(manifest)
+        let coverage = ExternalTranslation.coverage(wanted: ids.wanted, replies: merged.lines)
+        let unknown = Set(replies.keys).subtracting(ids.all).count
+        var line = "Read \(used.count) reply file\(used.count == 1 ? "" : "s") for “\(job.title)”: "
+            + "\(merged.added) new lines"
+        if merged.replaced > 0 { line += ", \(merged.replaced) replaced" }
+        if !earlier.isEmpty { line += ", added to \(earlier.count) lines from earlier files" }
+        line += ". \(coverage.found) of \(coverage.wanted) balloons are now translated."
         if unknown > 0 { line += " \(unknown) lines had IDs that are not in this book and were ignored." }
-        let missing = wanted.count - found
-        if missing > 0 {
-            line += settings.recoverWithLocalModel
-                ? " The \(missing) missing balloons will be translated with the local model."
-                : " The \(missing) missing balloons will keep their original text."
+        log.add(coverage.isComplete ? .info : .warning, line)
+        jobs[index].received = coverage
+
+        if coverage.isNearlyComplete {
+            applyReceived(id)
+        } else {
+            jobs[index].status = .exported(AppFolders.defaultExports)
+            pendingImport = PendingImport(jobID: id, title: job.title, coverage: coverage)
         }
-        log.add(found == wanted.count ? .info : .warning, line)
+    }
+
+    /// Applies the lines received so far; missing balloons are translated
+    /// locally (if enabled) or keep their original text.
+    func applyReceived(_ id: Job.ID) {
+        guard !isRunning, let index = jobs.firstIndex(where: { $0.id == id }),
+              let manifest = manifest(for: jobs[index]) else { return }
+        let replies = ExportStore.replies(bookKey: manifest.bookKey)
+        guard !replies.isEmpty else {
+            log.add(.error, "No translated lines have been imported for “\(jobs[index].title)” yet.")
+            return
+        }
+        let coverage = ExternalTranslation.coverage(wanted: ExportStore.ids(manifest).wanted, replies: replies)
+        if coverage.missing > 0 {
+            log.add(.info, "Applying the translation of “\(jobs[index].title)”: "
+                    + (settings.recoverWithLocalModel
+                       ? "the \(coverage.missing) missing balloons will be translated with the local model."
+                       : "the \(coverage.missing) missing balloons keep their original text."))
+        }
+        jobs[index].received = coverage
         jobs[index].status = .queued
         jobs[index].task = .apply(manifest, replies)
         startRun()
     }
 
-    /// Reply files dropped on the window: each goes to the book named in its
-    /// header. Returns the files that could not be matched.
+    /// Forgets the reply lines received for the books.
+    func clearReceived(_ ids: Set<Job.ID>) {
+        for index in jobs.indices where ids.contains(jobs[index].id) {
+            guard let manifest = manifest(for: jobs[index]) else { continue }
+            try? ExportStore.saveReplies([:], bookKey: manifest.bookKey)
+            jobs[index].received = nil
+            log.add(.info, "Cleared the imported lines of “\(jobs[index].title)”.")
+        }
+    }
+
+    private func manifest(for job: Job) -> ExportManifest? {
+        if let manifest = ExportStore.load(bookKey: job.bookKey) { return manifest }
+        if let older = ExportStore.load(pdfPath: job.url.standardizedFileURL.path) {
+            log.add(.warning, "“\(job.title)” changed after it was exported; using the export of \(older.created.formatted()).")
+            return older
+        }
+        return nil
+    }
+
+    /// Reply files dropped on the window go to the book they belong to:
+    /// the book named in their first line; otherwise the book of another
+    /// file in the same drop, a book whose reply name the file name matches,
+    /// or the exported book whose balloon IDs the file uses.
     @discardableResult
     func importDroppedReplies(_ files: [URL]) -> [URL] {
-        var byJob: [Job.ID: [URL]] = [:]
-        var unmatched: [URL] = []
-        for file in files {
-            guard let text = try? String(contentsOf: file, encoding: .utf8),
-                  let info = ExternalTranslation.replyInfo(text) else {
-                unmatched.append(file)
+        struct Candidate {
+            let file: URL
+            let text: String
+            let key: String?
+        }
+        var candidates: [Candidate] = []
+        var unreadable: [URL] = []
+        for file in files.sorted(by: { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }) {
+            guard let text = try? String(contentsOf: file, encoding: .utf8) else {
+                unreadable.append(file)
                 continue
             }
-            let manifestPath = ExportStore.load(bookKey: info.bookKey)?.pdfPath
-            if let job = jobs.first(where: { $0.bookKey == info.bookKey })
-                ?? jobs.first(where: { $0.url.standardizedFileURL.path == manifestPath }) {
-                byJob[job.id, default: []].append(file)
-            } else if let manifestPath {
-                // The book is not in the list: add it, then import.
-                add([URL(fileURLWithPath: manifestPath)])
-                if let job = jobs.first(where: { $0.url.standardizedFileURL.path == manifestPath }) {
-                    byJob[job.id, default: []].append(file)
-                } else {
-                    unmatched.append(file)
-                }
+            candidates.append(Candidate(file: file, text: text, key: ExternalTranslation.replyInfo(text)?.bookKey))
+        }
+
+        func job(forKey key: String) -> Job? {
+            if let job = jobs.first(where: { $0.bookKey == key }) { return job }
+            guard let path = ExportStore.load(bookKey: key)?.pdfPath else { return nil }
+            if let job = jobs.first(where: { $0.url.standardizedFileURL.path == path }) { return job }
+            add([URL(fileURLWithPath: path)])
+            return jobs.first(where: { $0.url.standardizedFileURL.path == path })
+        }
+
+        var byJob: [Job.ID: [URL]] = [:]
+        var headed = Set<Job.ID>()
+        var leftover: [Candidate] = []
+        for candidate in candidates {
+            if let key = candidate.key, let found = job(forKey: key) {
+                byJob[found.id, default: []].append(candidate.file)
+                headed.insert(found.id)
             } else {
-                unmatched.append(file)
+                leftover.append(candidate)
             }
         }
+
+        let exported = jobs.compactMap { job -> (Job, ExportManifest)? in
+            guard let manifest = ExportStore.load(bookKey: job.bookKey) else { return nil }
+            return (job, manifest)
+        }
+        var unmatched = unreadable
+        for candidate in leftover {
+            var target: Job?
+            if headed.count == 1, let id = headed.first {
+                target = jobs.first { $0.id == id }
+            }
+            if target == nil {
+                let named = exported.filter { job, manifest in
+                    ExternalTranslation.fileNameMatches(candidate.file.lastPathComponent, title: manifest.title,
+                                                        target: Language.with(code: manifest.targetCode) ?? .italian)
+                }
+                if named.count == 1 { target = named[0].0 }
+            }
+            if target == nil {
+                let replyIDs = Set(ExternalTranslation.parseReply(candidate.text).keys)
+                let scored = exported.map { ($0.0, ExternalTranslation.overlap(replyIDs: replyIDs,
+                                                                             bookIDs: ExportStore.ids($0.1).all)) }
+                    .filter { $0.1 >= 0.9 }
+                if scored.count == 1 { target = scored[0].0 }
+            }
+            if let target {
+                byJob[target.id, default: []].append(candidate.file)
+            } else {
+                unmatched.append(candidate.file)
+            }
+        }
+
         if !unmatched.isEmpty {
             log.add(.warning, unmatched.map { "“\($0.lastPathComponent)”" }.joined(separator: ", ")
-                    + ": no book found for this reply (the first line with the book ID is missing, or the book was "
-                    + "exported on another Mac). Use Import… on the book's row instead.")
+                    + ": could not tell which book this reply belongs to. Use Import… on the book's row instead.")
         }
-        // One book at a time: the others stay queued for the next import.
         for (id, files) in byJob {
             if isRunning {
                 log.add(.warning, "A run is in progress: import the reply for "
                         + "“\(jobs.first { $0.id == id }?.title ?? "")” when it has finished.")
                 continue
             }
-            importTranslation(for: id, files: files.sorted { $0.lastPathComponent < $1.lastPathComponent })
+            importTranslation(for: id, files: files)
         }
         return unmatched
     }
@@ -655,7 +764,12 @@ final class AppModel: ObservableObject {
                     try ExportStore.save(manifest)
                     let files = try writeExport(manifest, options: options, settings: settings)
                     setStatus(id, .exported(options.folder))
-                    if let index = jobs.firstIndex(where: { $0.id == id }) { jobs[index].hasExport = true }
+                    if let index = jobs.firstIndex(where: { $0.id == id }) {
+                        jobs[index].hasExport = true
+                        // A new export starts a new reply.
+                        try? ExportStore.saveReplies([:], bookKey: manifest.bookKey)
+                        jobs[index].received = nil
+                    }
                     log.add(.info, "Exported “\(job.title)”: \(manifest.balloonCount) balloons on \(manifest.pages.count) pages, "
                             + "in " + files.map { "“\($0.lastPathComponent)”" }.joined(separator: ", ")
                             + ". Give the file to the external LLM, save its reply, then use Import Translation.")

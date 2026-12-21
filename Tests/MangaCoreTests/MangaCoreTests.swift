@@ -601,3 +601,49 @@ final class ReplyFileTests: XCTestCase {
         XCTAssertTrue(TranslationPrompt.system.contains("form of address"))
     }
 }
+
+final class SplitReplyTests: XCTestCase {
+    func testMergeAddsAndReplaces() {
+        let first = ["p001-b01": "Ciao", "p001-b02": "Vai"]
+        let second = ["p001-b02": "Vai!", "p002-b01": "Fermo"]
+        let merged = ExternalTranslation.merge(first, with: second)
+        XCTAssertEqual(merged.lines, ["p001-b01": "Ciao", "p001-b02": "Vai!", "p002-b01": "Fermo"])
+        XCTAssertEqual(merged.added, 1)
+        XCTAssertEqual(merged.replaced, 1)
+        XCTAssertEqual(ExternalTranslation.merge(first, with: first).replaced, 0)
+    }
+
+    func testCoverage() {
+        let wanted: Set = ["a", "b", "c", "d"]
+        let half = ExternalTranslation.coverage(wanted: wanted, replies: ["a": "1", "b": "2", "z": "9"])
+        XCTAssertEqual(half.found, 2)
+        XCTAssertEqual(half.missing, 2)
+        XCTAssertFalse(half.isComplete)
+        XCTAssertTrue(half.isNearlyComplete, "up to 3 missing balloons are accepted")
+        let big = ExternalTranslation.Coverage(found: 760, wanted: 805)
+        XCTAssertFalse(big.isNearlyComplete)
+        XCTAssertTrue(ExternalTranslation.Coverage(found: 770, wanted: 805).isNearlyComplete)
+        XCTAssertTrue(ExternalTranslation.Coverage(found: 805, wanted: 805).isComplete)
+    }
+
+    func testFileNames() {
+        let title = "[Meganebuk] Vagabond Volume 20 (Eng)"
+        XCTAssertTrue(ExternalTranslation.fileNameMatches("[Meganebuk] Vagabond Volume 20 (Eng) [ITA reply].md",
+                                                          title: title, target: .italian))
+        XCTAssertTrue(ExternalTranslation.fileNameMatches("Meganebuk_Vagabond_Volume_20_Eng_ITA_reply - continued 2.md",
+                                                          title: title, target: .italian))
+        XCTAssertFalse(ExternalTranslation.fileNameMatches("Vagabond Volume 21 [ITA reply].md",
+                                                           title: title, target: .italian))
+        XCTAssertFalse(ExternalTranslation.fileNameMatches("notes.md", title: "", target: .italian))
+    }
+
+    func testOverlapAndSplitInstructions() {
+        XCTAssertEqual(ExternalTranslation.overlap(replyIDs: ["a", "b", "c", "d"], bookIDs: ["a", "b", "c"]), 0.75)
+        XCTAssertEqual(ExternalTranslation.overlap(replyIDs: [], bookIDs: ["a"]), 0)
+        let pages = [ExternalTranslation.Page(pageNumber: 1, balloons: [.init(id: "p001-b01", text: "HEY")])]
+        let text = ExternalTranslation.markdown(title: "Vol 1", bookKey: "ab", source: .english, target: .italian,
+                                                pages: pages, glossary: nil)
+        XCTAssertTrue(text.contains("`Vol 1 [ITA reply] - continued 2.md`"))
+        XCTAssertTrue(text.contains("Every file starts with the same first line"))
+    }
+}
