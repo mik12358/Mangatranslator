@@ -28,6 +28,7 @@ Each page goes through these steps:
   - `PullProgress` and `SystemStats`: model download progress and the gauge arithmetic;
   - `Records`: `BalloonID`, `BalloonRecord`, `ExportManifest`, `PageRecord`, `ResumeState`, `StableHash`;
   - `ExternalTranslation`: the Markdown for an external LLM, the reply parser, the length hint, the glossary candidates and the splitting;
+  - `SavedList`: the book list kept between launches, and `matchBook`, which finds the export a reply belongs to;
   - `Language`: the table of languages (codes, names, file codes, Vision codes, letter case, spaces, writing direction, experimental sources), used by the prompt, the output names and ComicInfo.
 - `Sources/Mangatranslator`: the macOS-only app. `Package.swift` declares this target only under `#if os(macOS)`. It contains:
   - `Imaging`: PDF, OCR, JPEG;
@@ -40,14 +41,15 @@ Each page goes through these steps:
     - `AppFolders`: Application Support, Exports, Work;
     - `BookIdentity`: path, size and date of the PDF;
     - `WorkFolder`;
-    - `ExportStore`: manifests of exported books;
+    - `ExportStore`: manifests of exported books, and `all()` / `remove`;
+    - `ListStore`: the saved book list;
     - `SeriesNotes`: notes from replies, kept per folder and added to the next export;
     - `OutputWriter`: CBZ and PDF, written to a temporary file and renamed;
   - `OllamaController`: start and stop Ollama, plus `ActivityLog`, the on-screen log and log files;
   - `AppModel`;
   - `CompareModel`;
   - `SystemMonitor`: RAM, CPU and GPU readings via Mach and IOKit, plus `ModelPuller` for streamed downloads;
-  - the views: `App`, `MainView`, `PreviewViews`, `LogsView`, `CompareView`, `SettingsView`.
+  - the views: `App`, `MainView`, `PreviewViews`, `LogsView`, `CompareView`, `ExportsView`, `SettingsView`.
 - `Tests/MangaCoreTests`: XCTest tests for the core.
 - `assets/`: the app icon. `scripts/make-icon.py` draws `AppIcon.svg` and the PNGs of `AppIcon.iconset`; it needs cairosvg or rsvg-convert. The PNGs are committed, and `build-app.sh` turns them into `.icns` with `iconutil`. After changing the icon, run the script and commit the PNGs.
 

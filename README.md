@@ -43,7 +43,7 @@ Every push is built on GitHub: CI compiles the app with Xcode 27.3 and runs the 
 
 1. **Ollama.** Click **Start Ollama** when you need it: the app does not start it by itself, unless you turn on automatic start in Settings. The Ollama panel has **Start Ollama** and **Stop Ollama** buttons, the model menu, and the models loaded in memory with an **Unload** button.
 2. **Choose the languages.** Use the From and To menus. The source languages are those that Apple Vision can read on your Mac. Japanese, Chinese and Korean are experimental, because original manga are often lettered vertically: try a sample first.
-3. **Add books.** Drop PDFs, or folders that contain them, onto the window. Adding starts nothing.
+3. **Add books.** Drop PDFs, or folders that contain them, onto the window. Adding starts nothing. The list, with each book's pages and state, is kept when you quit and comes back the next time.
 4. **Choose the library folder.** Usually this is a folder of your Komga library, which can be an SMB or NFS share mounted on the Mac. If you choose nothing, each CBZ is saved next to its PDF.
 5. **Choose the pages.** Each book can be set to all pages, a page range, or a sample (5%, 10%, 25% or a custom percentage of pages spread through the book). Use the menu on the book's row or the context menu, which also works on several selected books.
 6. **Translate.** Click **Translate Selected** or **Translate All**.
@@ -66,7 +66,9 @@ Books that are already translated are skipped; you can change this in Settings. 
    - the translation.
 
    The request also gives rules for consistent agreement, tenses and forms of address. Long books can be split into parts; give all the parts in the same conversation.
-3. **Import the reply.** Drop the reply file on the window, or use **Import…** on the book's row.
+3. **Import the reply.** Drop the reply file on the window, use **File › Import Translation…** (⌘I), or **Import…** on the book's row.
+   - This works days later too, after quitting the app: the app recognises the book among all those exported on this Mac (from the reply's first line, its file name or its balloon IDs) and adds it back to the list if needed.
+   - **Translate › Exports** (⇧⌘E) lists the exported books, the lines received so far, and has **Show Files**, **Import…**, **Add to List** and **Delete**.
    - Lines without a valid ID are ignored, and the app reports how many balloons it found.
    - If the LLM splits its reply into several files, import or drop them all, together or one at a time: they are added up. While balloons are missing, the app asks whether to wait for the rest or apply now, and the book's row shows how many were received.
    - Missing balloons are translated with the local model; this can be turned off in Settings.

@@ -19,6 +19,8 @@ Release **0.0.4** handles replies split into several files: lines are collected 
 
 Release **0.0.5**: Ollama starts only when Michele clicks Start Ollama. Automatic start is an option, off by default.
 
+Release **0.0.6**: the book list is saved in `Application Support/Mangatranslator/list.json` and restored at launch. Replies are matched against every export on the Mac (`ExportStore.all()` + `ExternalTranslation.matchBook`), from File › Import Translation…, a drop, or the Exports window. Manifests now record the Markdown files written (`exportFiles`); older manifests decode without them. `scripts/ci-run.sh` also turns XCTest failures into annotations.
+
 ## Decisions made by Michele
 
 - **Free, local translation** with Ollama on the Mac mini M4. The model is not bundled into the app: Ollama is already installed and manages the models, and bundling one would mean an app of several GB and two copies of the model in memory.

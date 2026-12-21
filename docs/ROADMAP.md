@@ -211,6 +211,15 @@ Asked by Michele on 21 December 2026, released in 0.0.5.
    - Exporting for an external LLM does not need Ollama.
 3. **Automatic start** is still available: in Settings, "Start Ollama automatically", off by default.
 
+## M11 — Replies after quitting ✅
+
+Asked by Michele on 21 December 2026, released in 0.0.6: after exporting and quitting, a reply could not be imported, because the list started empty.
+
+1. **The book list is kept** between launches: books, pages, state. PDFs no longer found are removed and reported; a book being translated comes back as stopped and resumes from its kept pages.
+2. **File › Import Translation…** imports replies without the book in the list. Each file is matched among all the exports on this Mac (first line, file name, balloon IDs), and the book is added back if needed. Dropped replies use the same matching.
+3. **Exports window** (Translate › Exports): exported books, date, balloons, lines received, Show Files, Import…, Add to List, Delete.
+4. **Core:** `SavedList`, `ExternalTranslation.matchBook`, the export's Markdown files in `ExportManifest`, with tests.
+
 ## Later ideas (not scheduled; each needs Michele's approval)
 
 - A **TranslateGemma** engine that translates one balloon at a time with its fixed prompt. It is worth doing only if the M4 comparison shows a clear gain.
