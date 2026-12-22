@@ -715,3 +715,157 @@ final class ExportManifestFilesTests: XCTestCase {
         XCTAssertEqual(m.candidate.ids, m.allIDs)
     }
 }
+
+final class KeepListTests: XCTestCase {
+    func testNormalize() {
+        XCTAssertEqual(KeepList.normalize("Hah... hah!"), "HAH HAH")
+        XCTAssertEqual(KeepList.normalize("Musashi-dono!"), "MUSASHI-DONO")
+        XCTAssertEqual(KeepList.normalize("-san"), "-SAN")
+        XCTAssertEqual(KeepList.normalize("WAIT-- WHAT?"), "WAIT WHAT")
+        XCTAssertEqual(KeepList.normalize("I'M HERE"), "IM HERE")
+        XCTAssertEqual(KeepList.normalize("...!"), "")
+    }
+
+    func testDecisionAndKeptWords() {
+        var list = KeepList()
+        list.add("HUF", kind: .sound)
+        list.add("Musashi", kind: .name)
+        list.add("-dono", kind: .honorific)
+        list.add("OI", kind: .other, keep: false)
+        XCTAssertEqual(list.decision(forBalloon: "Huf!"), true)
+        XCTAssertEqual(list.decision(forBalloon: "OI!!"), false)
+        XCTAssertNil(list.decision(forBalloon: "HELLO"))
+        XCTAssertEqual(list.keptWords(in: ["WHERE IS MUSASHI?", "KOJIRO-DONO, WAIT!"]), ["Musashi", "-dono"])
+        XCTAssertEqual(list.keptWords(in: ["MUSASHIS HOUSE"]), [])
+        XCTAssertEqual(list.keptWords(in: ["HUF"]), [], "sounds are not words to keep inside sentences")
+    }
+
+    func testMergeKeepsUserDecisions() {
+        var list = KeepList()
+        list.add("Kojiro", kind: .name, keep: false)
+        let found = [
+            KeepTerm(term: "KOJIRO", kind: .name, keep: true, origin: .model, count: 7, example: "KOJIRO!"),
+            KeepTerm(term: "HUF", kind: .sound, keep: true, origin: .rule, count: 3)
+        ]
+        XCTAssertEqual(list.merge(found), 1)
+        XCTAssertEqual(list.term("KOJIRO")?.keep, false)
+        XCTAssertEqual(list.term("KOJIRO")?.count, 7)
+        XCTAssertEqual(list.term("KOJIRO")?.origin, .user)
+
+        // The model's choice replaces the rule's, not the other way round.
+        list.merge([KeepTerm(term: "HUF", kind: .other, keep: false, origin: .model, count: 3)])
+        XCTAssertEqual(list.term("HUF")?.keep, false)
+        list.merge([KeepTerm(term: "HUF", kind: .sound, keep: true, origin: .rule, count: 4)])
+        XCTAssertEqual(list.term("HUF")?.keep, false)
+        XCTAssertEqual(list.term("HUF")?.count, 4)
+    }
+
+    func testDigestChangesWithDecisions() {
+        var list = KeepList()
+        list.add("Musashi", kind: .name)
+        let before = list.digest
+        list.setKeep(false, for: "MUSASHI")
+        XCTAssertNotEqual(list.digest, before)
+    }
+
+    func testRoundTrip() throws {
+        var list = KeepList()
+        list.add("Musashi", kind: .name)
+        XCTAssertEqual(try JSONDecoder().decode(KeepList.self, from: JSONEncoder().encode(list)), list)
+    }
+
+    func testCandidates() {
+        let texts = ["HUF!", "HUF", "MUSASHI-DONO, PLEASE.", "MUSASHI!", "WHERE IS MUSASHI?", "HA HA HA", "THE SEA."]
+        let found = KeepCandidates.collect(texts, sourceCode: "en")
+        let huf = found.first { $0.id == "HUF" }
+        XCTAssertEqual(huf?.kind, .sound)
+        XCTAssertEqual(huf?.count, 2)
+        XCTAssertEqual(huf?.keep, true)
+        XCTAssertEqual(found.first { $0.id == "-DONO" }?.kind, .honorific)
+        let musashi = found.first { $0.id == "MUSASHI" }
+        XCTAssertEqual(musashi?.kind, .name)
+        XCTAssertEqual(musashi?.keep, false, "names wait for the model or the user")
+        XCTAssertNil(found.first { $0.id == "SEA" })
+        XCTAssertEqual(found.first?.kind, .sound)
+    }
+
+    func testPromptAndParse() {
+        let terms = [
+            KeepTerm(term: "MUSASHI", kind: .name, keep: false, origin: .rule, count: 3, example: "MUSASHI!"),
+            KeepTerm(term: "SWORDSMAN", kind: .name, keep: false, origin: .rule, count: 2),
+            KeepTerm(term: "HUF", kind: .sound, keep: true, origin: .rule, count: 2)
+        ]
+        let user = KeepPrompt.user(terms)
+        XCTAssertTrue(user.contains("1. MUSASHI — in: \"MUSASHI!\""))
+        XCTAssertTrue(user.contains("2. SWORDSMAN\n"))
+        let answer = """
+        <think>hmm</think>```json
+        {"1": {"kind": "name", "keep": true}, "2": {"kind": "other", "keep": "no"}, "3": {"kind": "bogus"}, "9": {"kind": "name"}}
+        ```
+        """
+        let verdicts = KeepPrompt.parse(answer, terms: terms)
+        XCTAssertEqual(verdicts["MUSASHI"], KeepPrompt.Verdict(kind: .name, keep: true))
+        XCTAssertEqual(verdicts["SWORDSMAN"], KeepPrompt.Verdict(kind: .other, keep: false))
+        XCTAssertNil(verdicts["HUF"])
+        let applied = KeepPrompt.apply(verdicts, to: terms)
+        XCTAssertEqual(applied[0].keep, true)
+        XCTAssertEqual(applied[0].origin, .model)
+        XCTAssertEqual(applied[2].origin, .rule)
+        XCTAssertTrue(KeepPrompt.system(from: .english, to: .italian).contains("Italian"))
+    }
+
+    func testPromptsMentionKeptWords() {
+        XCTAssertTrue(TranslationPrompt.user(blocks: ["HI"], keep: ["Musashi", "-dono"])
+            .contains("Leave these words exactly as they are: Musashi, -dono."))
+        XCTAssertFalse(TranslationPrompt.user(blocks: ["HI"]).contains("Leave these words"))
+        let markdown = ExternalTranslation.markdown(title: "T", bookKey: "ab", source: .english, target: .italian,
+                                                    pages: [], glossary: nil, keepWords: ["Musashi"])
+        XCTAssertTrue(markdown.contains("Leave these words exactly as they are: Musashi."))
+    }
+}
+
+final class EditingTests: XCTestCase {
+    private func record(_ id: String, _ text: String, _ translation: String, _ kind: BalloonRecord.Kind) -> BalloonRecord {
+        let block = TextBlock(lines: [TextLine(text: text, rect: CGRect(x: 0, y: 0, width: 50, height: 10))],
+                              rect: CGRect(x: 0, y: 0, width: 50, height: 10), text: text, lineHeight: 10)
+        return BalloonRecord(id: id, block: block, translation: translation, kind: kind)
+    }
+
+    func testCorrections() {
+        let corrections = Corrections(lines: ["p001-b01": "Ciao!", "p001-b03": ""])
+        let result = corrections.apply(ids: ["p001-b01", "p001-b02", "p001-b03"],
+                                       sources: ["HI!", "BYE", "HUF"],
+                                       texts: ["Salve!", "Addio", "Uff"],
+                                       kinds: [.translated, .translated, .translated])
+        XCTAssertEqual(result.texts, ["Ciao!", "Addio", "HUF"])
+        XCTAssertEqual(result.kinds, [.translated, .translated, .sound])
+        XCTAssertEqual(result.changed, 2)
+        XCTAssertNotEqual(corrections.digest, Corrections().digest)
+    }
+
+    func testEditableBook() throws {
+        let page = PageRecord(pageNumber: 3, file: "0003.jpg", width: 100, height: 150, pointWidth: 50,
+                              pointHeight: 75, seconds: 1,
+                              balloons: [record("p003-b01", "HI!", "Salve!", .translated),
+                                         record("p003-b02", "UGH", "UGH", .sound)])
+        var book = EditableBook(id: EditableBook.makeID(bookKey: "ab", scopeLabel: "All pages", targetCode: "it",
+                                                        label: "gemma"),
+                                bookKey: "ab", title: "T", pdfPath: "/t.pdf", scopeLabel: "All pages",
+                                label: "gemma", sourceCode: "en", targetCode: "it", longSide: 2400,
+                                fontName: "Font", uppercase: true, jpegQuality: 0.9, rightToLeft: true,
+                                outputs: ["/t [ITA].cbz"], pages: [page])
+        XCTAssertEqual(book.locate("p003-b02")?.balloon, 1)
+        XCTAssertEqual(book.setTranslation("Ciao!", balloon: "p003-b01"), 0)
+        XCTAssertEqual(book.pages[0].balloons[0].translation, "Ciao!")
+        XCTAssertEqual(book.setTranslation("Ugh...", balloon: "p003-b02"), 0)
+        XCTAssertEqual(book.pages[0].balloons[1].kind, .translated)
+        book.setTranslation(nil, balloon: "p003-b01")
+        XCTAssertEqual(book.pages[0].balloons[0].kind, .sound)
+        XCTAssertEqual(book.pages[0].balloons[0].translation, "HI!")
+        XCTAssertNil(book.setTranslation("x", balloon: "p009-b01"))
+        XCTAssertNotNil(book.edited)
+        XCTAssertEqual(try JSONDecoder().decode(EditableBook.self, from: JSONEncoder().encode(book)), book)
+        XCTAssertNotEqual(book.id, EditableBook.makeID(bookKey: "ab", scopeLabel: "All pages", targetCode: "it",
+                                                       label: "external"))
+    }
+}

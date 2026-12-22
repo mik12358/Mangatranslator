@@ -30,7 +30,7 @@ public enum ExternalTranslation {
 
     public static func markdown(title: String, bookKey: String, source: Language, target: Language,
                                 pages: [Page], glossary: [String]?, part: Int = 1, parts: Int = 1,
-                                seriesNotes: String? = nil) -> String {
+                                seriesNotes: String? = nil, keepWords: [String] = []) -> String {
         let count = pages.reduce(0) { $0 + $1.balloons.count }
         let partText = parts > 1 ? " (part \(part) of \(parts))" : ""
         let replyName = replyFileName(title: title, target: target, part: part, parts: parts)
@@ -60,7 +60,12 @@ public enum ExternalTranslation {
             lines.append("- The \(source.name) text is often all caps: write the \(target.name) in normal sentence case.")
         }
         lines += [
-            "- Keep Japanese honorifics (-san, -kun, -chan, -sama, -senpai).",
+            "- Keep Japanese honorifics (-san, -kun, -chan, -sama, -senpai)."
+        ]
+        if !keepWords.isEmpty {
+            lines.append("- Leave these words exactly as they are: " + keepWords.joined(separator: ", ") + ".")
+        }
+        lines += [
             "- Lines marked {keep} are sounds (grunts, sighs, laughs): copy them unchanged.",
             "- {max N} is the approximate number of characters that fit in the balloon. Stay within it when you can.",
             "- Lines are in reading order, page by page; neighbouring lines are often one conversation."

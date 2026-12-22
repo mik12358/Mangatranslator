@@ -31,7 +31,8 @@ public enum TranslationPrompt {
         return lines.joined(separator: "\n")
     }
 
-    public static func user(blocks: [String], previous: [(source: String, translation: String)] = []) -> String {
+    public static func user(blocks: [String], previous: [(source: String, translation: String)] = [],
+                            keep: [String] = []) -> String {
         var text = ""
         if !previous.isEmpty {
             text += "Context from the previous page (do not translate):\n"
@@ -39,6 +40,9 @@ public enum TranslationPrompt {
                 text += "- \(pair.source) → \(pair.translation)\n"
             }
             text += "\n"
+        }
+        if !keep.isEmpty {
+            text += "Leave these words exactly as they are: " + keep.joined(separator: ", ") + ".\n\n"
         }
         text += "Lines to translate:\n"
         for (index, block) in blocks.enumerated() {
