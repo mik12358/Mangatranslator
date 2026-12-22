@@ -7,13 +7,26 @@ struct PreviewPane: View {
     @State private var showBalloons = false
     @State private var original: CGImage?
     @State private var translated: CGImage?
+    @State private var editing: BalloonEdit?
     @FocusState private var focused: Bool
+
+    /// A balloon being corrected.
+    struct BalloonEdit: Identifiable {
+        let id = UUID()
+        let bookID: AppModel.Job.ID
+        let pageIndex: Int
+        let balloonIndex: Int
+        let balloon: BalloonInfo
+    }
 
     var body: some View {
         VStack(spacing: 10) {
             HStack(alignment: .top) {
                 if let book = model.reviewBook {
-                    bookMenu(book)
+                    VStack(alignment: .leading, spacing: 4) {
+                        bookMenu(book)
+                        corrections(book)
+                    }
                 }
                 Spacer()
                 SystemGauges()
@@ -24,12 +37,17 @@ struct PreviewPane: View {
                     InspectablePage(image: original, imageSize: page.imageSize, title: "Original",
                                     balloons: page.balloons, showAll: showBalloons)
                     InspectablePage(image: translated, imageSize: page.imageSize, title: "Translated",
-                                    balloons: page.balloons, showAll: showBalloons)
+                                    balloons: page.balloons, showAll: showBalloons,
+                                    onSelect: book.editableID == nil || model.isEditing ? nil : { index in
+                                        editing = BalloonEdit(bookID: book.id, pageIndex: model.reviewPageIndex,
+                                                              balloonIndex: index, balloon: page.balloons[index])
+                                    })
                 }
                 .task(id: page.id) { await load(page, from: book.pdf) }
                 PageStrip(book: book)
-                Text("Point at a balloon to see the text that was read and its translation. "
-                     + "Use ← and → to move between pages.")
+                Text("Point at a balloon to see the text that was read and its translation"
+                     + (book.editableID == nil ? "" : "; click it in the translated page to correct it")
+                     + ". Use ← and → to move between pages.")
                     .font(.caption)
                     .foregroundStyle(.tertiary)
             } else {
@@ -56,6 +74,35 @@ struct PreviewPane: View {
             return .handled
         }
         .onTapGesture { focused = true }
+        .sheet(item: $editing) { edit in
+            BalloonEditor(edit: edit) { text in
+                model.correct(reviewID: edit.bookID, pageIndex: edit.pageIndex, balloonIndex: edit.balloonIndex,
+                              text: text)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func corrections(_ book: AppModel.ReviewBook) -> some View {
+        HStack(spacing: 6) {
+            if model.isEditing {
+                ProgressView().controlSize(.small)
+                Text("Lettering the correction…")
+            } else if book.editableID == nil {
+                Text("Corrections are possible once the book has finished.")
+                    .foregroundStyle(.secondary)
+            } else if book.saved {
+                Label("Saved for corrections", systemImage: "checkmark.circle")
+                    .foregroundStyle(.secondary)
+                    .help("This book can be opened again from Translate › Saved Books after quitting.")
+            } else {
+                Button("Save for Later Corrections") { model.saveForCorrections(book.id) }
+                    .help("Keep this book's pages after quitting, to correct it in a later session "
+                          + "(Translate › Saved Books). Otherwise corrections are possible until the app quits.")
+            }
+        }
+        .font(.caption)
+        .controlSize(.small)
     }
 
     private func bookMenu(_ book: AppModel.ReviewBook) -> some View {
@@ -169,6 +216,8 @@ struct InspectablePage: View {
     let title: String
     let balloons: [BalloonInfo]
     var showAll = false
+    /// Called with the balloon's index when it is clicked; nil when clicks do nothing.
+    var onSelect: ((Int) -> Void)?
     @State private var hovered: BalloonInfo.ID?
 
     var body: some View {
@@ -187,7 +236,7 @@ struct InspectablePage: View {
                 GeometryReader { geometry in
                     let scaleX = geometry.size.width / max(1, imageSize.width)
                     let scaleY = geometry.size.height / max(1, imageSize.height)
-                    ForEach(balloons) { balloon in
+                    ForEach(Array(balloons.enumerated()), id: \.element.id) { index, balloon in
                         Rectangle()
                             .fill(Color.accentColor.opacity(hovered == balloon.id ? 0.12 : 0.001))
                             .overlay(
@@ -199,7 +248,8 @@ struct InspectablePage: View {
                             .onHover { inside in
                                 if inside { hovered = balloon.id } else if hovered == balloon.id { hovered = nil }
                             }
-                            .help(help(balloon))
+                            .help(help(balloon) + (onSelect == nil ? "" : "\nClick to correct it."))
+                            .onTapGesture { onSelect?(index) }
                     }
                 }
             }
@@ -224,6 +274,57 @@ struct InspectablePage: View {
         case .sound: return "Read: \(balloon.source)\n(a sound: left as it is)"
         case .untranslated: return "Read: \(balloon.source)\n(the model gave no translation: left as it is)"
         }
+    }
+}
+
+/// Corrects the translation of one balloon.
+struct BalloonEditor: View {
+    let edit: PreviewPane.BalloonEdit
+    let onSave: (String?) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+
+    private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Correct the Translation").font(.headline)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Read in the original").font(.caption).foregroundStyle(.secondary)
+                Text(edit.balloon.source).textSelection(.enabled)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Translation").font(.caption).foregroundStyle(.secondary)
+                TextEditor(text: $text)
+                    .font(.body)
+                    .frame(minHeight: 90)
+                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(.quaternary))
+            }
+            Text("The page is lettered again and the CBZ or PDF is rewritten. The correction is also used "
+                 + "when this book is translated again.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button("Keep Original") {
+                    onSave(nil)
+                    dismiss()
+                }
+                .help("Leave the original lettering in this balloon")
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Save") {
+                    onSave(trimmed)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(trimmed.isEmpty)
+            }
+        }
+        .padding()
+        .frame(width: 480)
+        .onAppear { text = edit.balloon.translation }
     }
 }
 

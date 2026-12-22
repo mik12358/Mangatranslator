@@ -43,7 +43,7 @@ public struct Corrections: Codable, Equatable, Sendable {
 /// A translated book whose pages are kept so that its balloons can be
 /// corrected by hand. Books are kept for the session, and across sessions
 /// only when the user saves them.
-public struct EditableBook: Codable, Equatable, Sendable {
+public struct EditableBook: Codable, Equatable, Sendable, Identifiable {
     public var version = 1
     public var id: String
     public var bookKey: String

@@ -53,6 +53,8 @@ final class PageEditor {
     private let height: Int
     private let bytesPerRow: Int
     private let style: LetteringStyle
+    /// Texts that did not fit even at the smallest size, after `apply`.
+    private(set) var overflowing: [String] = []
 
     init?(image: CGImage, style: LetteringStyle) {
         width = image.width
@@ -286,6 +288,7 @@ final class PageEditor {
         let maxSize = max(9, lineHeight * 1.25)
         let minSize = max(7, lineHeight * 0.45)
         var best = minSize
+        if !fits(string, size: minSize, in: rect) { overflowing.append(text) }
         if fits(string, size: maxSize, in: rect) {
             best = maxSize
         } else {

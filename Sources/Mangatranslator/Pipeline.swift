@@ -74,6 +74,14 @@ struct PipelineSettings {
     var outputFormat: OutputFormat
     /// Translate the balloons an external LLM skipped with the local model.
     var recoverWithLocalModel: Bool
+    /// Words and sounds not to translate (global list).
+    var keepList = KeepList()
+
+    /// Whether a balloon is left as it is: the keep list decides first,
+    /// then the sound rule.
+    func keepsBalloon(_ text: String) -> Bool {
+        keepList.decision(forBalloon: text) ?? (keepSounds && Interjection.isSoundOnly(text, sourceCode: source.code))
+    }
 
     /// Vision codes for the source language, among those this Mac can read.
     var recognitionLanguages: [String] {
@@ -111,7 +119,8 @@ struct PipelineSettings {
             target: target,
             keepSounds: defaults.bool(forKey: SettingsKey.keepSounds),
             outputFormat: OutputFormat(rawValue: defaults.string(forKey: SettingsKey.outputFormat) ?? "") ?? .cbz,
-            recoverWithLocalModel: defaults.bool(forKey: SettingsKey.recoverWithLocalModel)
+            recoverWithLocalModel: defaults.bool(forKey: SettingsKey.recoverWithLocalModel),
+            keepList: KeepStore.load()
         )
     }
 
@@ -235,7 +244,8 @@ final class PageProcessor: @unchecked Sendable {
             disableThinking = await client.supportsThinking(model: model)
             thinkingModels[model] = disableThinking
         }
-        let prompt = TranslationPrompt.user(blocks: sources, previous: settings.useContext ? context : [])
+        let prompt = TranslationPrompt.user(blocks: sources, previous: settings.useContext ? context : [],
+                                            keep: settings.keepList.keptWords(in: sources))
         var best = [String?](repeating: nil, count: sources.count)
         var attempts = 0
         while attempts < 2 {
@@ -257,7 +267,7 @@ final class PageProcessor: @unchecked Sendable {
     func translatePage(_ blocks: [TextBlock], context: [(source: String, translation: String)],
                        model: String) async throws -> PageTranslation {
         let sources = blocks.map(\.text)
-        let isSound = sources.map { settings.keepSounds && Interjection.isSoundOnly($0, sourceCode: settings.source.code) }
+        let isSound = sources.map { settings.keepsBalloon($0) }
         let wanted = sources.indices.filter { !isSound[$0] }
         var texts = sources
         var kinds = isSound.map { $0 ? BalloonInfo.Kind.sound : .translated }
@@ -323,8 +333,10 @@ final class TranslationPipeline: @unchecked Sendable {
 
     // MARK: - Translating
 
+    /// Returns the ID of the editable copy of the finished book.
+    @discardableResult
     func process(pdf: URL, bookKey: String, scope: TranslationScope, outputs: [URL],
-                 source: TranslationSource, events: Events) async throws {
+                 source: TranslationSource, events: Events) async throws -> String? {
         guard let document = PDFDocument(url: pdf) else { throw ImagingError.cannotOpenPDF }
         let title = pdf.deletingPathExtension().lastPathComponent
         let bookStart = Date()
@@ -349,11 +361,18 @@ final class TranslationPipeline: @unchecked Sendable {
         }
         guard !pageNumbers.isEmpty else { throw PipelineError.noPages }
 
+        let corrections = CorrectionStore.load(bookKey: bookKey, target: settings.target.code)
+        if !corrections.isEmpty {
+            await events(.log(.info, "“\(title)” has \(corrections.lines.count) hand corrections: they replace "
+                              + "the translation of those balloons."))
+        }
+
         // Resume what was done with the same settings; otherwise start over.
         let fingerprint = StableHash.fingerprint([
             label, replyDigest, settings.source.code, settings.target.code, "\(Int(longSide))",
             "\(settings.jpegQuality)", "\(settings.keepSounds)", settings.style.fontName,
-            "\(settings.style.uppercase)", scope.label, "\(settings.useContext)"
+            "\(settings.style.uppercase)", scope.label, "\(settings.useContext)", settings.keepList.digest,
+            corrections.digest
         ])
         let work = WorkFolder(bookKey: bookKey, scope: scope, target: settings.target)
         var state = work.load() ?? ResumeState(fingerprint: fingerprint)
@@ -427,7 +446,7 @@ final class TranslationPipeline: @unchecked Sendable {
                 let count = blocks.count == 1 ? "1 balloon" : "\(blocks.count) balloons"
                 await events(.stage(page: ordinal, total: pageNumbers.count, .translating,
                                     detail: source.isExternal ? "\(count) from the external translation" : "\(count) with \(settings.model)"))
-                let translation: PageProcessor.PageTranslation
+                var translation: PageProcessor.PageTranslation
                 switch source {
                 case .local:
                     translation = try await processor.translatePage(blocks, context: context, model: settings.model)
@@ -443,6 +462,16 @@ final class TranslationPipeline: @unchecked Sendable {
                         recoveredTotal += recovered.count
                         await events(.log(.info, "Page \(pageNumber): \(recovered.count) balloons missing from the "
                                           + "external reply were translated locally (\(recovered.joined(separator: ", ")))."))
+                    }
+                }
+                if !corrections.isEmpty {
+                    let ids = blocks.indices.map { BalloonID.make(page: pageNumber, index: $0 + 1) }
+                    let fixed = corrections.apply(ids: ids, sources: blocks.map(\.text), texts: translation.texts,
+                                                  kinds: translation.kinds.map(\.record))
+                    if fixed.changed > 0 {
+                        translation = PageProcessor.PageTranslation(
+                            texts: fixed.texts, kinds: fixed.kinds.map(BalloonInfo.Kind.init(record:)),
+                            attempts: translation.attempts)
                     }
                 }
                 if translation.sounds > 0 {
@@ -506,7 +535,24 @@ final class TranslationPipeline: @unchecked Sendable {
                 try OutputWriter.writeCBZ(pages: done.map { work.file($0.file) }, to: output, comicInfo: info)
             }
         }
-        work.remove()
+        // Keep the pages for hand corrections in this session (and later, if saved).
+        let editableID = EditableBook.makeID(bookKey: bookKey, scopeLabel: scope.label,
+                                             targetCode: settings.target.code, label: label)
+        let book = EditableBook(id: editableID, bookKey: bookKey, title: title, pdfPath: pdf.standardizedFileURL.path,
+                                scopeLabel: scope.label, label: label, sourceCode: settings.source.code,
+                                targetCode: settings.target.code, longSide: Double(longSide),
+                                fontName: settings.style.fontName, uppercase: settings.style.uppercase,
+                                jpegQuality: settings.jpegQuality, rightToLeft: settings.rightToLeft,
+                                outputs: outputs.map(\.path), pages: done)
+        var kept: String?
+        do {
+            try EditableStore.keep(work: work, book: book)
+            kept = editableID
+        } catch {
+            work.remove()
+            await events(.log(.warning, "The pages of “\(title)” could not be kept for corrections: "
+                              + error.localizedDescription))
+        }
 
         let elapsed = Date().timeIntervalSince(bookStart)
         let fresh = max(1, done.count - reusable.count)
@@ -518,6 +564,7 @@ final class TranslationPipeline: @unchecked Sendable {
         if recoveredTotal > 0 { summary += " \(recoveredTotal) balloons were translated locally." }
         if untranslatedTotal > 0 { summary += " \(untranslatedTotal) balloons were left untranslated." }
         await events(.log(.info, summary))
+        return kept
     }
 
     /// Takes the external translation for each balloon; balloons it skipped
@@ -581,7 +628,7 @@ final class TranslationPipeline: @unchecked Sendable {
             await events(.stage(page: offset + 1, total: indices.count, .readingText, detail: "Page \(pageNumber)"))
             let blocks = try processor.readBlocks(image)
             let balloons = blocks.enumerated().map { position, block -> BalloonRecord in
-                let sound = settings.keepSounds && Interjection.isSoundOnly(block.text, sourceCode: settings.source.code)
+                let sound = settings.keepsBalloon(block.text)
                 let limit = sound ? nil : ExternalTranslation.maxCharacters(
                     width: Double(block.rect.width), height: Double(block.rect.height), lineHeight: Double(block.lineHeight))
                 return BalloonRecord(id: BalloonID.make(page: pageNumber, index: position + 1), block: block,
@@ -598,6 +645,14 @@ final class TranslationPipeline: @unchecked Sendable {
 }
 
 extension BalloonInfo.Kind {
+    init(record: BalloonRecord.Kind?) {
+        switch record {
+        case .translated: self = .translated
+        case .sound: self = .sound
+        default: self = .untranslated
+        }
+    }
+
     var record: BalloonRecord.Kind {
         switch self {
         case .translated: return .translated

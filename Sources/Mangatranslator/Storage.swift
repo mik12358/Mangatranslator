@@ -245,3 +245,90 @@ enum OutputWriter {
         }
     }
 }
+
+/// The global list of words not to translate.
+enum KeepStore {
+    static var url: URL { AppFolders.support.appendingPathComponent("keep.json") }
+
+    static func load() -> KeepList {
+        guard let data = try? Data(contentsOf: url) else { return KeepList() }
+        return (try? JSONDecoder().decode(KeepList.self, from: data)) ?? KeepList()
+    }
+
+    static func save(_ list: KeepList) throws {
+        try FileManager.default.createDirectory(at: AppFolders.support, withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(list).write(to: url, options: .atomic)
+    }
+}
+
+/// Hand corrections per book and target language.
+enum CorrectionStore {
+    static var root: URL { AppFolders.support.appendingPathComponent("Corrections", isDirectory: true) }
+
+    static func url(bookKey: String, target: String) -> URL {
+        root.appendingPathComponent("\(bookKey)-\(target).json")
+    }
+
+    static func load(bookKey: String, target: String) -> Corrections {
+        guard let data = try? Data(contentsOf: url(bookKey: bookKey, target: target)) else { return Corrections() }
+        return (try? JSONDecoder().decode(Corrections.self, from: data)) ?? Corrections()
+    }
+
+    static func save(_ corrections: Corrections, bookKey: String, target: String) throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try JSONEncoder().encode(corrections).write(to: url(bookKey: bookKey, target: target), options: .atomic)
+    }
+}
+
+/// Finished books kept for hand corrections: the page JPEGs plus
+/// `book.json`. Unsaved books are deleted when the app quits.
+enum EditableStore {
+    static var root: URL { AppFolders.support.appendingPathComponent("Editable", isDirectory: true) }
+
+    static func folder(_ id: String) -> URL { root.appendingPathComponent(id, isDirectory: true) }
+
+    static func load(_ id: String) -> EditableBook? {
+        guard let data = try? Data(contentsOf: folder(id).appendingPathComponent("book.json")) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode(EditableBook.self, from: data)
+    }
+
+    static func save(_ book: EditableBook) throws {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try FileManager.default.createDirectory(at: folder(book.id), withIntermediateDirectories: true)
+        try encoder.encode(book).write(to: folder(book.id).appendingPathComponent("book.json"), options: .atomic)
+    }
+
+    /// Moves a finished work folder here. A saved book of the same ID stays
+    /// saved.
+    static func keep(work: WorkFolder, book: EditableBook) throws {
+        var book = book
+        let target = folder(book.id)
+        if let earlier = load(book.id), earlier.saved { book.saved = true }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try? FileManager.default.removeItem(at: target)
+        try FileManager.default.moveItem(at: work.url, to: target)
+        try save(book)
+    }
+
+    static func all() -> [EditableBook] {
+        let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+        return folders.compactMap { load($0.lastPathComponent) }.sorted { $0.finished > $1.finished }
+    }
+
+    static func remove(_ id: String) {
+        try? FileManager.default.removeItem(at: folder(id))
+    }
+
+    /// Deletes the books the user did not save.
+    static func removeUnsaved() {
+        let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+        for folder in folders where load(folder.lastPathComponent)?.saved != true {
+            try? FileManager.default.removeItem(at: folder)
+        }
+    }
+}

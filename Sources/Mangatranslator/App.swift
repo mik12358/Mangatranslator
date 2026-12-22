@@ -5,6 +5,8 @@ enum WindowID {
     static let logs = "logs"
     static let compare = "compare"
     static let exports = "exports"
+    static let keep = "keep"
+    static let saved = "saved"
 }
 
 @main
@@ -41,6 +43,18 @@ struct MangatranslatorApp: App {
                 .environmentObject(model)
         }
         .defaultSize(width: 900, height: 520)
+
+        Window("Words to Keep", id: WindowID.keep) {
+            KeepListView()
+                .environmentObject(model)
+        }
+        .defaultSize(width: 880, height: 560)
+
+        Window("Saved Books", id: WindowID.saved) {
+            SavedBooksView()
+                .environmentObject(model)
+        }
+        .defaultSize(width: 820, height: 420)
 
         Window("Logs", id: WindowID.logs) {
             LogsView()
@@ -79,6 +93,10 @@ struct AppCommands: Commands {
             Divider()
             Button("Exports") { openWindow(id: WindowID.exports) }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
+            Button("Words to Keep") { openWindow(id: WindowID.keep) }
+                .keyboardShortcut("k", modifiers: [.command, .option])
+            Button("Saved Books") { openWindow(id: WindowID.saved) }
+                .keyboardShortcut("o", modifiers: [.command, .option])
             Button("Compare Models…") { openWindow(id: WindowID.compare) }
                 .keyboardShortcut("k", modifiers: [.command, .shift])
             Button("Show Logs") { openWindow(id: WindowID.logs) }
@@ -92,6 +110,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Needed when started from `swift run` rather than from the .app bundle.
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        // Books not saved for corrections are kept only for the session.
+        EditableStore.removeUnsaved()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

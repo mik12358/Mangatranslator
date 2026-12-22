@@ -112,6 +112,10 @@ final class AppModel: ObservableObject {
         let scopeLabel: String
         let model: String
         var pages: [ReviewPage] = []
+        /// The kept copy that can be corrected by hand; nil while translating.
+        var editableID: String?
+        /// Saved to be opened again in later sessions.
+        var saved = false
     }
 
     /// Pages kept for review across all books; older books are dropped first.
@@ -150,19 +154,31 @@ final class AppModel: ObservableObject {
     @Published var runningModels: [RunningModel] = []
     @Published var isPulling = false
 
+    /// The global list of words not to translate.
+    @Published var keepList = KeepList() {
+        didSet { if keepList != oldValue { saveKeepList() } }
+    }
+    /// Books saved for corrections, for the Saved Books window.
+    @Published var savedBooks: [EditableBook] = []
+    /// A balloon correction is being lettered.
+    @Published var isEditing = false
+
     private var pullTask: Task<Void, Never>?
     let log: ActivityLog
     /// Source languages Apple Vision can read on this Mac.
     let sourceLanguages: [Language]
-    private var runTask: Task<Void, Never>?
+    var runTask: Task<Void, Never>?
     private var warnedAbout: String?
 
     init(log: ActivityLog) {
         self.log = log
         UserDefaults.standard.register(defaults: SettingsKey.defaults)
         sourceLanguages = Language.sources(recognitionLanguages: TextRecognizer.supportedLanguages())
+        EditableStore.removeUnsaved()
+        keepList = KeepStore.load()
         restoreList()
         refreshExports()
+        refreshSavedBooks()
     }
 
     // MARK: - Saved list
@@ -507,6 +523,14 @@ final class AppModel: ObservableObject {
         reviewBooks.contains { $0.id == id && !$0.pages.isEmpty }
     }
 
+    /// Keeps memory bounded: drops whole books, oldest first.
+    func trimReviews() {
+        while reviewBooks.reduce(0, { $0 + $1.pages.count }) > Self.reviewPageLimit, reviewBooks.count > 1 {
+            let dropped = reviewBooks.removeFirst()
+            if reviewBookID == dropped.id { reviewBookID = nil }
+        }
+    }
+
     private func beginReview(for job: Job, model: String) {
         reviewBooks.removeAll { $0.id == job.id }
         reviewBooks.append(ReviewBook(id: job.id, title: job.title, pdf: job.url,
@@ -523,11 +547,7 @@ final class AppModel: ObservableObject {
             ordinal: result.ordinal, pageNumber: result.pageNumber, jpeg: result.jpeg,
             thumbnail: result.thumbnail, imageSize: result.imageSize,
             balloons: result.balloons, seconds: result.seconds))
-        // Keep memory bounded: drop whole books, oldest first.
-        while reviewBooks.reduce(0, { $0 + $1.pages.count }) > Self.reviewPageLimit, reviewBooks.count > 1 {
-            let dropped = reviewBooks.removeFirst()
-            if reviewBookID == dropped.id { reviewBookID = nil }
-        }
+        trimReviews()
         if followProgress, reviewBookID == id {
             reviewPageIndex = reviewBooks.first(where: { $0.id == id }).map { $0.pages.count - 1 } ?? 0
         }
@@ -971,8 +991,9 @@ final class AppModel: ObservableObject {
             beginReview(for: job, model: label)
             log.beginFile(title: job.title)
             do {
-                try await pipeline.process(pdf: job.url, bookKey: job.bookKey, scope: job.scope, outputs: outputs,
-                                           source: source, events: events)
+                let editableID = try await pipeline.process(pdf: job.url, bookKey: job.bookKey, scope: job.scope,
+                                                            outputs: outputs, source: source, events: events)
+                attachEditable(editableID, toReview: id)
                 setStatus(id, .done(outputs[0]))
                 if let index = jobs.firstIndex(where: { $0.id == id }) {
                     jobs[index].resumablePages = 0
@@ -994,7 +1015,7 @@ final class AppModel: ObservableObject {
         runningModels = (try? await client.runningModels()) ?? runningModels
     }
 
-    private var ollamaStateIsReady: Bool {
+    var ollamaStateIsReady: Bool {
         if case .ready = ollamaState { return true }
         return false
     }
@@ -1028,7 +1049,11 @@ final class AppModel: ObservableObject {
             })
         }
         let texts = manifest.pages.flatMap(\.balloons).filter { $0.kind != .sound }.map(\.source)
-        let glossary = options.glossary ? ExternalTranslation.glossaryCandidates(texts) : nil
+        let keepWords = settings.keepList.keptWords(in: texts)
+        let keptIDs = Set(keepWords.map(KeepList.normalize))
+        let glossary = options.glossary
+            ? ExternalTranslation.glossaryCandidates(texts).filter { !keptIDs.contains(KeepList.normalize($0)) }
+            : nil
         let pdf = URL(fileURLWithPath: manifest.pdfPath)
         let notes = options.seriesNotes ? SeriesNotes.load(forBookAt: pdf) : nil
         if notes != nil {
@@ -1043,7 +1068,8 @@ final class AppModel: ObservableObject {
             let url = options.folder.appendingPathComponent(name)
             let text = ExternalTranslation.markdown(title: manifest.title, bookKey: manifest.bookKey, source: source,
                                                     target: target, pages: part, glossary: glossary,
-                                                    part: index + 1, parts: parts.count, seriesNotes: notes)
+                                                    part: index + 1, parts: parts.count, seriesNotes: notes,
+                                                    keepWords: keepWords)
             try text.write(to: url, atomically: true, encoding: .utf8)
             files.append(url)
         }
@@ -1053,7 +1079,7 @@ final class AppModel: ObservableObject {
         return files
     }
 
-    private func handle(_ event: PipelineEvent, for id: Job.ID) {
+    func handle(_ event: PipelineEvent, for id: Job.ID) {
         switch event {
         case let .started(pages):
             if let state = progress, pages != state.pages {
