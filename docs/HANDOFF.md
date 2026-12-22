@@ -21,6 +21,8 @@ Release **0.0.5**: Ollama starts only when Michele clicks Start Ollama. Automati
 
 Release **0.0.6**: the book list is saved in `Application Support/Mangatranslator/list.json` and restored at launch. Replies are matched against every export on the Mac (`ExportStore.all()` + `ExternalTranslation.matchBook`), from File › Import Translation…, a drop, or the Exports window. Manifests now record the Markdown files written (`exportFiles`); older manifests decode without them. `scripts/ci-run.sh` also turns XCTest failures into annotations.
 
+Release **0.0.7**: a global list of words to keep (`keep.json`, `KeepList` in the core) used by the sound decision (`PipelineSettings.keepsBalloon`), the local prompt and the export; hand corrections from the preview. A finished book's work folder is no longer deleted: it is moved to `Editable/<id>/` with `book.json` (`EditableBook`) and deleted at quit unless saved. Corrections are stored in `Corrections/<bookKey>-<target>.json` and applied by `TranslationPipeline.process` after translating each page; they and the keep list are part of the resume fingerprint. Not verified on a real Mac yet: lettering a corrected page matches the original page size because it renders the PDF at the same `longSide`.
+
 ## Decisions made by Michele
 
 - **Free, local translation** with Ollama on the Mac mini M4. The model is not bundled into the app: Ollama is already installed and manages the models, and bundling one would mean an app of several GB and two copies of the model in memory.

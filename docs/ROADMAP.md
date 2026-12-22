@@ -220,11 +220,21 @@ Asked by Michele on 21 December 2026, released in 0.0.6: after exporting and qui
 3. **Exports window** (Translate › Exports): exported books, date, balloons, lines received, Show Files, Import…, Add to List, Delete.
 4. **Core:** `SavedList`, `ExternalTranslation.matchBook`, the export's Markdown files in `ExportManifest`, with tests.
 
+## M12 — Words to keep and hand corrections ✅
+
+Agreed with Michele on 22 December 2026, released in 0.0.7. TranslateGemma was dropped from the plans to keep the app simple; the README says that finding the best model is up to the user.
+
+1. **Global list of words to keep** (Translate › Words to Keep): sounds, names, honorifics and other words, each with a switch (keep or translate), a kind, how often it was found, an example and who chose it (you, the model or the rules).
+   - A balloon made only of a listed word follows the switch, before the built-in sound rule.
+   - Kept words that are not sounds are given to the local model ("leave these words exactly as they are") and written in the export for the external LLM; they are left out of the export glossary.
+   - **Find in Selected Books / All Books:** reads the balloons (or reuses an export), collects candidates by rules, and has the local model sort them when Ollama is running. A later search never changes the user's choices.
+2. **Hand corrections from the preview.** Clicking a balloon of the translated page opens an editor (Save, Keep Original). The page is lettered again from the PDF, and the CBZ and/or PDF rewritten. The log warns when the text does not fit even at the smallest size, or when the output folder is not reachable.
+   - **Corrections are kept per book** and target language (`Corrections/`), and replace the translation of those balloons whenever the book is translated again or a reply is applied.
+3. **Editable books.** A finished book's pages are moved from the work folder to `Editable/` and can be corrected until the app quits. **Save for Later Corrections** keeps them across sessions; **Translate › Saved Books** opens or deletes saved books. Unsaved copies are deleted at quit and at the next launch.
+4. **Core:** `KeepList`, `KeepCandidates`, `KeepPrompt`, `Corrections`, `EditableBook`, the keep words in the prompt and the export, with tests.
+
 ## Later ideas (not scheduled; each needs Michele's approval)
 
-- A **TranslateGemma** engine that translates one balloon at a time with its fixed prompt. It is worth doing only if the M4 comparison shows a clear gain.
-- A glossary of names and terms per series.
-- Resuming an interrupted book without starting over.
-- Skipping pages with no text without calling the model (partly covered in M2 by logging them).
 - **Retranslate page**: redo one page from the preview with another model or after a prompt change.
-- PDF output as well as CBZ.
+
+Done or dropped: resuming, skipping pages without text and PDF output (M7); a glossary per series (series notes in M8 and the words to keep in M12); a TranslateGemma engine (dropped on 22 December 2026).

@@ -78,9 +78,20 @@ Books that are already translated are skipped; you can change this in Settings. 
 
 **Output.** CBZ, PDF or both (Settings › Output).
 
+**Correcting a translation by hand.** When a book has finished, click a balloon in the translated page of the preview, type the correction and click **Save** (or **Keep Original**). The page is lettered again and the CBZ or PDF is rewritten. Corrections are kept per book and are used again whenever the same book is translated or a reply is applied.
+- Finished books can be corrected until the app quits.
+- To correct a book in a later session, click **Save for Later Corrections** in the preview. Saved books are listed in **Translate › Saved Books**, where they can be opened again or deleted. Saving keeps a copy of the translated pages, about as large as the CBZ.
+
+**Words to keep** (Translate › Words to Keep). One list, used for every book, of sounds, names, honorifics and other words that must not be translated.
+- A balloon made only of a listed word follows its switch: left as it is, or translated even if the app takes it for a sound.
+- Kept names, honorifics and other words are also left unchanged inside sentences: the local model and the external LLM are told so.
+- **Find in Selected Books** reads the books' balloons and suggests sounds, honorifics and recurring names. When Ollama is running, the local model makes the first selection; you check it and decide. Your own choices are never changed by a later search.
+
 **Activity logs.** Each book run is logged to `~/Library/Logs/Mangatranslator/`. Open them with Translate › Show Logs.
 
 **Compare Models** (Translate › Compare Models…). Choose a book, a page and two models. The page is read once and translated by each model in turn; the first model is unloaded before the second runs. The window shows both pages, a line-by-line table, the times, and a **Use as Default** button.
+
+**Which model is best?** It depends on the books, the languages and the Mac, so finding the best model is up to you. The default is a reasonable start on a Mac with 16 GB; try others from Ollama with Compare Models on a few pages of your own books before translating a whole series.
 
 In Settings (⌘,) you can change the Ollama address and auto-start, the model, the font, all caps, page size, JPEG quality, the samples folder and more.
 
