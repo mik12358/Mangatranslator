@@ -73,8 +73,8 @@ CI (`.github/workflows/ci.yml`):
 
 - **Linux:** builds and tests the core in the `swift:6.0-noble` container.
 - **macOS:** runs on the `xcode-27` runner (macOS 27.0.1 in December 2026) with the newest released Xcode it has (Xcode 27.3, SDK 27.3), not the image default. It builds everything, runs the tests and caches `.build`. The deployment target stays at 27.0 so that the tests can run on that runner.
-- **App:** only for pushes to `main`, CI builds the `.app` and uploads it as the `Mangatranslator` artifact (kept for 30 days).
-- Commits that change only Markdown files or `docs/` do not start CI. A newer push to the same branch cancels the running workflow.
+- **App:** CI builds the `.app` and uploads it as the `Mangatranslator` artifact (kept for 30 days) only on a manual run, or when a push changes the icon or `scripts/build-app.sh`. Otherwise only the release workflow builds it.
+- CI starts only when a push changes `Sources/`, `Tests/`, `Package.swift`, the icon, `scripts/build-app.sh`, `scripts/ci-run.sh` or `ci.yml`. Documentation, the website, `LICENSE` and `RELEASE` do not start it; add new build inputs to both `paths` lists in `ci.yml`. A newer push to the same branch cancels the running workflow.
 
 ## Releases
 
@@ -86,7 +86,7 @@ To publish a release:
 
 `.github/workflows/release.yml` then runs:
 
-- it builds and tests on Linux and macOS;
+- it builds and tests on macOS, starting from a cached build (the Linux tests run only in CI);
 - it builds the app with that version;
 - it creates the tag on that commit and publishes the GitHub release with `Mangatranslator-X.Y.Z.zip`.
 

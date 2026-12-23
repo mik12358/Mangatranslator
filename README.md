@@ -73,4 +73,4 @@ swift test
 ./scripts/build-app.sh      # build/Mangatranslator.app, signed ad hoc
 ```
 
-Building needs Xcode 27 (CI uses Xcode 27.3). Every push is built and tested on GitHub, on Linux and macOS; pushes to `main` also attach a zip of the app to the run. The plan is in the [roadmap](docs/ROADMAP.md), and each release has its notes in [docs/release-notes](docs/release-notes).
+Building needs Xcode 27 (CI uses Xcode 27.3). Every push that changes the code is built and tested on GitHub, on Linux and macOS. The plan is in the [roadmap](docs/ROADMAP.md), and each release has its notes in [docs/release-notes](docs/release-notes).
