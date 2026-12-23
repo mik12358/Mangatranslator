@@ -87,13 +87,13 @@ def wrap(ctx, text, size, max_width):
     return lines
 
 
-def balloon(ctx, cx, cy, text, width, tail, size=30, shout=False):
+def balloon(ctx, cx, cy, text, width, tail, size=30, shout=False, pad=(34, 30)):
     """An oval balloon centred on (cx, cy), lettered, with a tail to `tail`."""
     lines = wrap(ctx, text, size, width)
     line_h = size * 1.18
     text_w = max(ctx.text_extents(l)[4] for l in lines)
     text_h = line_h * len(lines)
-    rx, ry = text_w / 2 + 34, text_h / 2 + 30
+    rx, ry = text_w / 2 + pad[0], text_h / 2 + pad[1]
 
     ctx.save()
     ctx.set_line_width(3.2)

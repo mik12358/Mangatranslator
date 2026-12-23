@@ -1,0 +1,32 @@
+name: Screenshots
+
+# Photographs the latest release on a macOS runner, for the website. The
+# pictures are pushed to the "screenshots-output" branch.
+on:
+  workflow_dispatch:
+  push:
+    branches: [screenshots]
+
+permissions:
+  contents: write
+
+jobs:
+  screenshots:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout
+        run: |
+          git clone --quiet --no-checkout --filter=blob:none "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
+          git checkout --quiet --detach "${{ github.sha }}"
+      - name: Take the screenshots
+        run: ./scripts/ci-run.sh bash scripts/screenshots/take.sh
+      - name: Push the pictures
+        if: always()
+        run: |
+          git checkout --quiet --orphan screenshots-output
+          git rm -rfq --cached . && git add -f shots
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Screenshots"
+          git push --quiet --force origin screenshots-output
