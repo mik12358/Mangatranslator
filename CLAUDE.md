@@ -54,6 +54,8 @@ Each page goes through these steps:
   - `SystemMonitor`: RAM, CPU and GPU readings via Mach and IOKit, plus `ModelPuller` for streamed downloads;
   - the views: `App`, `MainView`, `PreviewViews`, `LogsView`, `CompareView`, `ExportsView`, `KeepListView` (also `SavedBooksView`), `SettingsView`.
 - `Tests/MangaCoreTests`: XCTest tests for the core.
+- `docs/index.html`: the website (GitHub Pages from `main` › `/docs`, https://mik12358.github.io/Mangatranslator/), in the style of the selphyC1500print site. Its pictures in `docs/images` are drawn by `scripts/make-site-images.py` (cairocffi, fonts Comic Relief and Anton): an original strip in English and Italian, and the social card. No third-party manga artwork on the site or in the README.
+- `docs/USER_GUIDE.md`: the step-by-step guide; the README is the short, promotional overview, with the Buy Me a Coffee links (https://buymeacoffee.com/mich12358).
 - `assets/`: the app icon. `scripts/make-icon.py` draws `AppIcon.svg` and the PNGs of `AppIcon.iconset`; it needs cairosvg or rsvg-convert. The PNGs are committed, and `build-app.sh` turns them into `.icns` with `iconutil`. After changing the icon, run the script and commit the PNGs.
 
 ## Commands
