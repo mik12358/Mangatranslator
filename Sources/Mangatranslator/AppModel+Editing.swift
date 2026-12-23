@@ -123,7 +123,15 @@ extension AppModel {
                 corrections.lines[balloonID] = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 try? CorrectionStore.save(corrections, bookKey: snapshot.bookKey, target: snapshot.targetCode)
 
-                let written = try await Task.detached { try Self.writeOutputs(of: snapshot) }.value
+                // The correction is saved by now: show it even if the
+                // files cannot be written.
+                var written: [URL] = []
+                var writeError: Error?
+                do {
+                    written = try await Task.detached { try Self.writeOutputs(of: snapshot) }.value
+                } catch {
+                    writeError = error
+                }
 
                 for index in reviewBooks.indices where reviewBooks[index].editableID == editableID {
                     guard let position = reviewBooks[index].pages.firstIndex(where: { $0.pageNumber == pageNumber }) else { continue }
@@ -138,7 +146,10 @@ extension AppModel {
                 log.add(.info, "Corrected \(balloonID) of “\(snapshot.title)” to \(what)"
                         + (written.isEmpty ? "." : "; rewrote " + written.map(\.lastPathComponent).joined(separator: ", ") + "."))
                 let missing = snapshot.outputs.count - written.count
-                if missing > 0 {
+                if let writeError {
+                    log.add(.error, "The files of “\(snapshot.title)” could not be rewritten: "
+                            + "\(writeError.localizedDescription) Correct any balloon again to retry.")
+                } else if missing > 0 {
                     log.add(.warning, "\(missing) output file\(missing == 1 ? "" : "s") of “\(snapshot.title)” could not be "
                             + "rewritten because the folder is not reachable (is the library share mounted?). "
                             + "Correct any balloon again once it is, to rewrite them.")

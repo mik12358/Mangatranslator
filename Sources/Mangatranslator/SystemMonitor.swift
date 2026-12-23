@@ -38,6 +38,9 @@ enum ModelPuller {
                 await update(snapshot)
             }
         }
+        if !progress.isFinished && progress.error == nil {
+            throw OllamaError.server(0, "the download ended before it was complete")
+        }
         let final = progress
         await update(final)
         return final

@@ -917,3 +917,46 @@ final class UpdateCheckTests: XCTestCase {
         XCTAssertFalse(UpdateCheck.shouldOffer(try v("0.0.7"), current: current, skipped: nil))
     }
 }
+
+final class RobustnessTests: XCTestCase {
+    func testScopeFromLabel() {
+        for scope in [TranslationScope.all, .range(first: 3, last: 9), .sample(percent: 10)] {
+            XCTAssertEqual(TranslationScope(label: scope.label), scope)
+        }
+        for bad in ["", "Pages", "Pages 3", "Sample x%", "Chapter 1"] { XCTAssertNil(TranslationScope(label: bad), bad) }
+    }
+
+    func testGroupingDoesNotDependOnLineOrder() {
+        var lines: [TextLine] = []
+        for row in 0..<4 {
+            for column in 0..<3 {
+                for line in 0..<2 {
+                    lines.append(TextLine(text: "B\(row)\(column) L\(line)",
+                                          rect: CGRect(x: 100 + column * 400, y: 100 + row * 300 + line * 24,
+                                                       width: 200, height: 20)))
+                }
+            }
+        }
+        let expected = TextBlockGrouper.group(lines).map(\.text)
+        XCTAssertEqual(expected.count, 12)
+        XCTAssertEqual(expected.first, "B02 L0 B02 L1")
+        for _ in 0..<20 { XCTAssertEqual(TextBlockGrouper.group(lines.shuffled()).map(\.text), expected) }
+    }
+
+    func testOllamaAddress() {
+        func address(_ text: String) -> String? { OllamaClient.address(from: text)?.absoluteString }
+        XCTAssertEqual(address("http://127.0.0.1:11434"), "http://127.0.0.1:11434")
+        XCTAssertEqual(address(" 192.168.1.5:11434/ "), "http://192.168.1.5:11434")
+        XCTAssertEqual(address("localhost:11434"), "http://localhost:11434")
+        XCTAssertEqual(address("https://ollama.example.com"), "https://ollama.example.com")
+        for bad in ["", "   ", "ftp://server", "http://"] { XCTAssertNil(address(bad), bad) }
+    }
+
+    func testTransientErrors() {
+        XCTAssertTrue(OllamaClient.isTransient(OllamaError.server(500, "llama runner process has terminated")))
+        XCTAssertTrue(OllamaClient.isTransient(URLError(.networkConnectionLost)))
+        XCTAssertFalse(OllamaClient.isTransient(OllamaError.server(404, "model not found")))
+        XCTAssertFalse(OllamaClient.isTransient(URLError(.cancelled)))
+        XCTAssertFalse(OllamaClient.isTransient(CancellationError()))
+    }
+}

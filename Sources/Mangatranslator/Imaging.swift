@@ -9,10 +9,14 @@ import Vision
 enum ImagingError: LocalizedError {
     case cannotOpenPDF
     case cannotEncode
+    case locked
+    case unreadablePage(String)
 
     var errorDescription: String? {
         switch self {
         case .cannotOpenPDF: return "The PDF could not be opened."
+        case .locked: return "The PDF is protected by a password. Save a copy without it first."
+        case let .unreadablePage(name): return "The finished page \(name) could not be read back, so the book was not written."
         case .cannotEncode: return "The page could not be saved as JPEG."
         }
     }

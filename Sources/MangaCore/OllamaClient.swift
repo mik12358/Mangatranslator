@@ -42,6 +42,27 @@ public struct OllamaClient: Sendable {
         self.baseURL = baseURL
     }
 
+    public static let defaultURL = URL(string: "http://127.0.0.1:11434")!
+
+    /// The server address typed by the user. "http://" may be left out;
+    /// nil when it is not a usable address.
+    public static func address(from text: String) -> URL? {
+        var text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        while text.hasSuffix("/") { text.removeLast() }
+        guard !text.isEmpty else { return nil }
+        if !text.contains("://") { text = "http://" + text }
+        guard let url = URL(string: text), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              let host = url.host, !host.isEmpty else { return nil }
+        return url
+    }
+
+    /// Errors worth one more try: the connection dropped, or the model
+    /// process crashed and Ollama starts it again.
+    public static func isTransient(_ error: Error) -> Bool {
+        if case let OllamaError.server(code, _) = error { return (500..<600).contains(code) }
+        return (error as? URLError)?.code == .networkConnectionLost
+    }
+
     public func version() async throws -> String {
         let json = try await send(path: "api/version", body: nil, timeout: 3)
         guard let dict = json as? [String: Any], let version = dict["version"] as? String else {
