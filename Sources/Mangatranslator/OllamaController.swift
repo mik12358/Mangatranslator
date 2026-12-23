@@ -42,7 +42,7 @@ final class OllamaController {
         if (try? await client.version()) != nil { return .running }
         guard Self.isLocal(client.baseURL) else { return .remote }
         guard launch() else { return .notInstalled }
-        for _ in 0..<30 {
+        for _ in 0..<30 where !Task.isCancelled {
             try? await Task.sleep(nanoseconds: 500_000_000)
             if (try? await client.version()) != nil { return .running }
         }

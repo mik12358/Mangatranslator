@@ -49,6 +49,9 @@ public enum TextBlockGrouper {
                 && line.rect.width > 0 && line.rect.height > 0
                 && line.text.contains(where: { $0.isLetter })
         }
+        // A fixed order, so that the same page always gets the same balloon
+        // IDs: exports and hand corrections refer to them.
+        .sorted { ($0.rect.minY, $0.rect.minX, $0.text) < ($1.rect.minY, $1.rect.minX, $1.text) }
         guard !lines.isEmpty else { return [] }
 
         var parent = Array(lines.indices)
@@ -82,7 +85,7 @@ public enum TextBlockGrouper {
         var groups: [Int: [TextLine]] = [:]
         for i in lines.indices { groups[find(i), default: []].append(lines[i]) }
 
-        let blocks = groups.values.map { members -> TextBlock in
+        let blocks = groups.sorted { $0.key < $1.key }.map(\.value).map { members -> TextBlock in
             let vertical = isVertical(members[0].rect)
             let sorted = vertical
                 ? members.sorted { $0.rect.maxX > $1.rect.maxX }

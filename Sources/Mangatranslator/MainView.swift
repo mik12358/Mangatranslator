@@ -17,7 +17,7 @@ struct MainView: View {
                 LanguageBar()
                 OutputFolderRow()
                 JobList(isTargeted: isTargeted)
-                    .frame(minHeight: 160)
+                    .frame(minHeight: 110)
                 ListButtons()
                 ProgressPanel()
                 ActivityPanel()
@@ -706,7 +706,7 @@ struct ActivityPanel: View {
                     .font(.caption)
                     .id(entry.id)
                 }
-                .frame(minHeight: 90, idealHeight: 140)
+                .frame(minHeight: 60, idealHeight: 140)
                 .onChange(of: log.entries.last?.id) { _, last in
                     if let last { proxy.scrollTo(last, anchor: .bottom) }
                 }

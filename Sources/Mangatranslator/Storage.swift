@@ -41,6 +41,22 @@ enum AppFolders {
     }
 }
 
+/// Reads the app's own JSON files.
+enum StoredFile {
+    /// The decoded file, or nil when there is none. A file that cannot be
+    /// decoded is set aside as "… (damaged)": otherwise the next save would
+    /// overwrite what the user had.
+    static func load<T: Decodable>(_ type: T.Type, from url: URL) -> T? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        if let value = try? JSONDecoder().decode(type, from: data) { return value }
+        let aside = url.deletingLastPathComponent().appendingPathComponent(
+            url.deletingPathExtension().lastPathComponent + " (damaged).json")
+        try? FileManager.default.removeItem(at: aside)
+        try? FileManager.default.moveItem(at: url, to: aside)
+        return nil
+    }
+}
+
 enum BookIdentity {
     /// Stable for the same PDF file: path, size and modification time.
     static func key(for pdf: URL) -> String {
@@ -160,8 +176,7 @@ enum ListStore {
     static var url: URL { AppFolders.support.appendingPathComponent("list.json") }
 
     static func load() -> SavedList? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(SavedList.self, from: data)
+        StoredFile.load(SavedList.self, from: url)
     }
 
     static func save(_ list: SavedList) throws {
@@ -218,13 +233,19 @@ enum OutputWriter {
             }
             for page in pages {
                 guard let source = CGImageSourceCreateWithURL(page.jpeg as CFURL, nil),
-                      let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { continue }
+                      let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+                    context.closePDF()
+                    throw ImagingError.unreadablePage(page.jpeg.lastPathComponent)
+                }
                 var media = CGRect(origin: .zero, size: page.size)
                 context.beginPage(mediaBox: &media)
                 context.draw(image, in: media)
                 context.endPage()
             }
             context.closePDF()
+            // CoreGraphics does not report write errors (for example a full
+            // disk): check the file before it replaces anything.
+            guard CGPDFDocument(temporary as CFURL)?.numberOfPages == pages.count else { throw ImagingError.cannotEncode }
         }
     }
 
@@ -235,10 +256,14 @@ enum OutputWriter {
         let temporary = output.deletingLastPathComponent().appendingPathComponent(".\(output.lastPathComponent).part")
         do {
             try write(temporary)
-            if FileManager.default.fileExists(atPath: output.path) {
-                try FileManager.default.removeItem(at: output)
+            // rename() replaces the earlier file in one step, so that it is
+            // never missing. Some network shares refuse: then remove it first.
+            if rename(temporary.path, output.path) != 0 {
+                if FileManager.default.fileExists(atPath: output.path) {
+                    try FileManager.default.removeItem(at: output)
+                }
+                try FileManager.default.moveItem(at: temporary, to: output)
             }
-            try FileManager.default.moveItem(at: temporary, to: output)
         } catch {
             try? FileManager.default.removeItem(at: temporary)
             throw error
@@ -251,8 +276,7 @@ enum KeepStore {
     static var url: URL { AppFolders.support.appendingPathComponent("keep.json") }
 
     static func load() -> KeepList {
-        guard let data = try? Data(contentsOf: url) else { return KeepList() }
-        return (try? JSONDecoder().decode(KeepList.self, from: data)) ?? KeepList()
+        StoredFile.load(KeepList.self, from: url) ?? KeepList()
     }
 
     static func save(_ list: KeepList) throws {
@@ -272,8 +296,7 @@ enum CorrectionStore {
     }
 
     static func load(bookKey: String, target: String) -> Corrections {
-        guard let data = try? Data(contentsOf: url(bookKey: bookKey, target: target)) else { return Corrections() }
-        return (try? JSONDecoder().decode(Corrections.self, from: data)) ?? Corrections()
+        StoredFile.load(Corrections.self, from: url(bookKey: bookKey, target: target)) ?? Corrections()
     }
 
     static func save(_ corrections: Corrections, bookKey: String, target: String) throws {
@@ -310,9 +333,21 @@ enum EditableStore {
         let target = folder(book.id)
         if let earlier = load(book.id), earlier.saved { book.saved = true }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        try? FileManager.default.removeItem(at: target)
-        try FileManager.default.moveItem(at: work.url, to: target)
-        try save(book)
+        // The earlier copy goes only once the new one is in place.
+        let earlierCopy = root.appendingPathComponent(".\(book.id).earlier", isDirectory: true)
+        try? FileManager.default.removeItem(at: earlierCopy)
+        let hadCopy = (try? FileManager.default.moveItem(at: target, to: earlierCopy)) != nil
+        do {
+            try FileManager.default.moveItem(at: work.url, to: target)
+            try save(book)
+            try? FileManager.default.removeItem(at: earlierCopy)
+        } catch {
+            if hadCopy {
+                try? FileManager.default.removeItem(at: target)
+                try? FileManager.default.moveItem(at: earlierCopy, to: target)
+            }
+            throw error
+        }
     }
 
     static func all() -> [EditableBook] {

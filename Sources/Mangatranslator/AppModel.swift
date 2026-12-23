@@ -122,8 +122,9 @@ final class AppModel: ObservableObject {
     static let reviewPageLimit = 400
 
     @Published var jobs: [Job] = [] {
-        didSet { if !restoring { saveList() } }
+        didSet { if !restoring { scheduleListSave() } }
     }
+    private var listSave: Task<Void, Never>?
     private var restoring = false
     @Published var reviewBooks: [ReviewBook] = []
     @Published var reviewBookID: Job.ID?
@@ -179,9 +180,22 @@ final class AppModel: ObservableObject {
         restoreList()
         refreshExports()
         refreshSavedBooks()
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil,
+                                               queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.saveList() }
+        }
     }
 
     // MARK: - Saved list
+
+    /// Saves once after a burst of changes instead of at each one.
+    private func scheduleListSave() {
+        guard listSave == nil else { return }
+        listSave = Task { [weak self] in
+            self?.listSave = nil
+            self?.saveList()
+        }
+    }
 
     private func saveList() {
         let books = jobs.map { job -> SavedBook in
@@ -312,7 +326,9 @@ final class AppModel: ObservableObject {
     }
 
     private func workFolder(for job: Job) -> WorkFolder {
-        WorkFolder(bookKey: job.bookKey, scope: job.scope, target: settings.target)
+        var target = settings.target
+        if case let .apply(manifest, _) = job.task { target = Language.with(code: manifest.targetCode) ?? target }
+        return WorkFolder(bookKey: job.bookKey, scope: job.scope, target: target)
     }
 
     /// Discards the pages kept from an interrupted run.
@@ -682,6 +698,9 @@ final class AppModel: ObservableObject {
                        : "the \(coverage.missing) missing balloons keep their original text."))
         }
         jobs[index].received = coverage
+        // The pages exported, not those chosen now: a book added back to the
+        // list would otherwise name a sample as if it were the whole book.
+        if let scope = TranslationScope(label: manifest.scopeLabel) { jobs[index].scope = scope }
         jobs[index].status = .queued
         jobs[index].task = .apply(manifest, replies)
         startRun()
@@ -891,7 +910,13 @@ final class AppModel: ObservableObject {
             runTask = nil
             progress?.stage = nil
         }
-        guard settings.source != settings.target else {
+        // Replies are applied in the languages of their export.
+        let needsLanguages = jobs.contains { job in
+            guard job.status == .queued else { return false }
+            if case .apply = job.task { return false }
+            return true
+        }
+        guard !needsLanguages || settings.source != settings.target else {
             log.add(.error, "The source and target languages are the same (\(settings.source.name)); nothing was done.")
             return
         }
@@ -909,6 +934,7 @@ final class AppModel: ObservableObject {
         var modelReady = false
         if needsModel {
             await prepareOllama()
+            if Task.isCancelled { return }
             if case .ready = ollamaState, isInstalled(settings.model) { modelReady = true }
             if !modelReady {
                 let reason = ollamaStateIsReady
@@ -970,7 +996,10 @@ final class AppModel: ObservableObject {
 
             let source: TranslationSource
             let label: String
+            var bookSettings = settings
             if case let .apply(manifest, replies) = job.task {
+                bookSettings = settings.using(source: Language.with(code: manifest.sourceCode) ?? settings.source,
+                                              target: Language.with(code: manifest.targetCode) ?? settings.target)
                 source = .external(manifest: manifest, replies: replies,
                                    recoverLocally: settings.recoverWithLocalModel && modelReady)
                 label = "external"
@@ -978,7 +1007,7 @@ final class AppModel: ObservableObject {
                 source = .local
                 label = settings.model
             }
-            let outputs = settings.outputURLs(for: job.url, scope: job.scope, label: label)
+            let outputs = bookSettings.outputURLs(for: job.url, scope: job.scope, label: label)
             let existing = outputs.filter { FileManager.default.fileExists(atPath: $0.path) }
             if case .translate = job.task, !settings.overwrite, existing.count == outputs.count {
                 setStatus(id, .skipped(outputs[0]))
@@ -991,7 +1020,7 @@ final class AppModel: ObservableObject {
             beginReview(for: job, model: label)
             log.beginFile(title: job.title)
             do {
-                let editableID = try await pipeline.process(pdf: job.url, bookKey: job.bookKey, scope: job.scope,
+                let editableID = try await TranslationPipeline(settings: bookSettings, client: client).process(pdf: job.url, bookKey: job.bookKey, scope: job.scope,
                                                             outputs: outputs, source: source, events: events)
                 attachEditable(editableID, toReview: id)
                 setStatus(id, .done(outputs[0]))

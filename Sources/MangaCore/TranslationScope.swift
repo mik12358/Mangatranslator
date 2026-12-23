@@ -18,6 +18,20 @@ public enum TranslationScope: Equatable, Hashable, Sendable {
         }
     }
 
+    /// The scope a `label` was made from, as stored in exports.
+    public init?(label: String) {
+        let numbers = label.split(whereSeparator: { !("0"..."9").contains($0) }).compactMap { Int($0) }
+        if label == TranslationScope.all.label {
+            self = .all
+        } else if label.hasPrefix("Pages "), numbers.count == 2 {
+            self = .range(first: numbers[0], last: numbers[1])
+        } else if label.hasPrefix("Sample "), numbers.count == 1 {
+            self = .sample(percent: numbers[0])
+        } else {
+            return nil
+        }
+    }
+
     /// 0-based page indices, in order.
     public func pageIndices(pageCount: Int) -> [Int] {
         guard pageCount > 0 else { return [] }

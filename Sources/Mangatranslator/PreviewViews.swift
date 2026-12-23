@@ -61,6 +61,7 @@ struct PreviewPane: View {
             }
         }
         .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .underPageBackgroundColor))
         .focusable()
         .focused($focused)

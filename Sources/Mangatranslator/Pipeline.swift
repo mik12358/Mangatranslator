@@ -106,8 +106,8 @@ struct PipelineSettings {
         let source = Language.with(code: defaults.string(forKey: SettingsKey.sourceLanguage) ?? "") ?? .english
         let target = Language.with(code: defaults.string(forKey: SettingsKey.targetLanguage) ?? "") ?? .italian
         return PipelineSettings(
-            ollamaURL: URL(string: defaults.string(forKey: SettingsKey.ollamaURL) ?? "")
-                ?? URL(string: "http://127.0.0.1:11434")!,
+            ollamaURL: OllamaClient.address(from: defaults.string(forKey: SettingsKey.ollamaURL) ?? "")
+                ?? OllamaClient.defaultURL,
             model: defaults.string(forKey: SettingsKey.model) ?? SettingsKey.defaultModel,
             style: LetteringStyle(fontName: defaults.string(forKey: SettingsKey.fontName)
                                     ?? "AvenirNextCondensed-DemiBold",
@@ -128,6 +128,18 @@ struct PipelineSettings {
             recoverWithLocalModel: defaults.bool(forKey: SettingsKey.recoverWithLocalModel),
             keepList: KeepStore.load()
         )
+    }
+
+    /// The same settings for the languages of an export, which may differ
+    /// from those chosen now.
+    func using(source: Language, target: Language, defaults: UserDefaults = .standard) -> PipelineSettings {
+        var copy = self
+        copy.source = source
+        copy.target = target
+        copy.style = LetteringStyle(fontName: style.fontName,
+                                    uppercase: defaults.bool(forKey: SettingsKey.uppercase) && target.hasLetterCase,
+                                    localeCode: target.code, wordsUseSpaces: target.usesSpaces)
+        return copy
     }
 
     /// Full books go to the library (or next to the PDF); partial ones to
@@ -257,15 +269,25 @@ final class PageProcessor: @unchecked Sendable {
         while attempts < 2 {
             try Task.checkCancellation()
             attempts += 1
-            let answer = try await client.chat(model: model,
-                                               system: TranslationPrompt.system(from: settings.source, to: settings.target),
-                                               user: prompt, disableThinking: disableThinking)
+            let answer = try await ask(model, system: TranslationPrompt.system(from: settings.source, to: settings.target),
+                                       user: prompt, disableThinking: disableThinking)
             let parsed = TranslationPrompt.parse(answer, count: sources.count)
             if parsed.compactMap({ $0 }).count > best.compactMap({ $0 }).count { best = parsed }
             if !best.contains(where: { $0 == nil }) { break }
         }
         let missing = best.filter { $0 == nil }.count
         return Translation(texts: zip(best, sources).map { $0 ?? $1 }, missing: missing, attempts: attempts)
+    }
+
+    /// One request; tried again once when the failure looks temporary, so
+    /// that a hiccup does not stop a whole book.
+    private func ask(_ model: String, system: String, user: String, disableThinking: Bool) async throws -> String {
+        do {
+            return try await client.chat(model: model, system: system, user: user, disableThinking: disableThinking)
+        } catch where OllamaClient.isTransient(error) {
+            try await Task.sleep(for: .seconds(3))
+            return try await client.chat(model: model, system: system, user: user, disableThinking: disableThinking)
+        }
     }
 
     /// Leaves sounds out (when enabled), translates the rest, and marks
@@ -344,6 +366,7 @@ final class TranslationPipeline: @unchecked Sendable {
     func process(pdf: URL, bookKey: String, scope: TranslationScope, outputs: [URL],
                  source: TranslationSource, events: Events) async throws -> String? {
         guard let document = PDFDocument(url: pdf) else { throw ImagingError.cannotOpenPDF }
+        guard !document.isLocked else { throw ImagingError.locked }
         let title = pdf.deletingPathExtension().lastPathComponent
         let bookStart = Date()
 
@@ -430,7 +453,7 @@ final class TranslationPipeline: @unchecked Sendable {
 
             await events(.stage(page: ordinal, total: pageNumbers.count, .rendering, detail: "Page \(pageNumber)"))
             guard let page = document.page(at: pageNumber - 1),
-                  let original = PDFRasterizer.render(page, longSide: longSide) else {
+                  let original = autoreleasepool(invoking: { PDFRasterizer.render(page, longSide: longSide) }) else {
                 await events(.log(.warning, "Page \(pageNumber) could not be rendered and was skipped."))
                 continue
             }
@@ -440,7 +463,7 @@ final class TranslationPipeline: @unchecked Sendable {
                 blocks = manifestPages[pageNumber]?.balloons.map(\.block) ?? []
             } else {
                 await events(.stage(page: ordinal, total: pageNumbers.count, .readingText, detail: "Page \(pageNumber)"))
-                blocks = try processor.readBlocks(original)
+                blocks = try autoreleasepool { try processor.readBlocks(original) }
             }
 
             var result = original
@@ -490,7 +513,7 @@ final class TranslationPipeline: @unchecked Sendable {
                 if translation.missing > 0 {
                     untranslatedTotal += translation.missing
                     await events(.log(.warning, "Page \(pageNumber): \(translation.missing) of \(blocks.count) "
-                                      + "balloons left untranslated."))
+                                      + (blocks.count == 1 ? "balloon" : "balloons") + " left untranslated."))
                 }
                 let translatedPairs = blocks.indices
                     .filter { translation.kinds[$0] == .translated }
@@ -498,7 +521,9 @@ final class TranslationPipeline: @unchecked Sendable {
                 context = Array((context + translatedPairs).suffix(10))
 
                 await events(.stage(page: ordinal, total: pageNumbers.count, .lettering, detail: count))
-                result = processor.letter(original, blocks: blocks, translation: translation)
+                result = autoreleasepool { [translation] in
+                    processor.letter(original, blocks: blocks, translation: translation)
+                }
                 records = blocks.indices.map { index in
                     BalloonRecord(id: BalloonID.make(page: pageNumber, index: index + 1), block: blocks[index],
                                   translation: translation.texts[index], kind: translation.kinds[index].record)
@@ -506,7 +531,7 @@ final class TranslationPipeline: @unchecked Sendable {
             }
 
             await events(.stage(page: ordinal, total: pageNumbers.count, .saving, detail: "Page \(pageNumber)"))
-            let jpeg = try ImageEncoding.jpeg(result, quality: settings.jpegQuality)
+            let jpeg = try autoreleasepool { [result] in try ImageEncoding.jpeg(result, quality: settings.jpegQuality) }
             let fileName = String(format: "%04d.jpg", pageNumber)
             try FileManager.default.createDirectory(at: work.url, withIntermediateDirectories: true)
             try jpeg.write(to: work.file(fileName), options: .atomic)
@@ -565,10 +590,14 @@ final class TranslationPipeline: @unchecked Sendable {
         var summary = "Finished “\(title)” in \(ProgressEstimator.format(elapsed)) "
             + "(\(String(format: "%.1f", elapsed / Double(fresh))) s per page): "
             + outputs.map(\.lastPathComponent).joined(separator: ", ") + "."
-        if noTextPages > 0 { summary += " \(noTextPages) pages without text were kept without asking the model." }
-        if soundsTotal > 0 { summary += " \(soundsTotal) sounds were left as they are." }
-        if recoveredTotal > 0 { summary += " \(recoveredTotal) balloons were translated locally." }
-        if untranslatedTotal > 0 { summary += " \(untranslatedTotal) balloons were left untranslated." }
+        func were(_ count: Int, _ noun: String, _ rest: String) -> String {
+            count == 1 ? " 1 \(noun) was" + rest : " \(count) \(noun)s were" + rest
+        }
+        if noTextPages == 1 { summary += " 1 page without text was kept without asking the model." }
+        if noTextPages > 1 { summary += " \(noTextPages) pages without text were kept without asking the model." }
+        if soundsTotal > 0 { summary += were(soundsTotal, "sound", " left unchanged.") }
+        if recoveredTotal > 0 { summary += were(recoveredTotal, "balloon", " translated locally.") }
+        if untranslatedTotal > 0 { summary += were(untranslatedTotal, "balloon", " left untranslated.") }
         await events(.log(.info, summary))
         return kept
     }
@@ -615,6 +644,7 @@ final class TranslationPipeline: @unchecked Sendable {
     /// the manifest for an external translation. Nothing is translated.
     func export(pdf: URL, bookKey: String, scope: TranslationScope, events: Events) async throws -> ExportManifest {
         guard let document = PDFDocument(url: pdf) else { throw ImagingError.cannotOpenPDF }
+        guard !document.isLocked else { throw ImagingError.locked }
         let indices = scope.pageIndices(pageCount: document.pageCount)
         guard !indices.isEmpty else { throw PipelineError.noPages }
         let title = pdf.deletingPathExtension().lastPathComponent
@@ -627,12 +657,12 @@ final class TranslationPipeline: @unchecked Sendable {
             let start = Date()
             let pageNumber = index + 1
             await events(.stage(page: offset + 1, total: indices.count, .rendering, detail: "Page \(pageNumber)"))
-            guard let page = document.page(at: index), let image = PDFRasterizer.render(page, longSide: settings.longSide) else {
+            guard let page = document.page(at: index), let image = autoreleasepool(invoking: { PDFRasterizer.render(page, longSide: settings.longSide) }) else {
                 await events(.log(.warning, "Page \(pageNumber) could not be rendered and was skipped."))
                 continue
             }
             await events(.stage(page: offset + 1, total: indices.count, .readingText, detail: "Page \(pageNumber)"))
-            let blocks = try processor.readBlocks(image)
+            let blocks = try autoreleasepool { try processor.readBlocks(image) }
             let balloons = blocks.enumerated().map { position, block -> BalloonRecord in
                 let sound = settings.keepsBalloon(block.text)
                 let limit = sound ? nil : ExternalTranslation.maxCharacters(
