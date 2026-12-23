@@ -17,7 +17,8 @@ p = "Sources/Mangatranslator/Imaging.swift"
 s = open(p).read()
 for a, b in [("let request = VNRecognizeTextRequest()\n        request.recognitionLevel = .accurate\n        if !languages",
               "let request = VNRecognizeTextRequest()\n        request.recognitionLevel = .fast\n        if !languages"),
-             ("minimumTextHeight = 0.006", "minimumTextHeight = 0.013")]:
+             ("minimumTextHeight = 0.006", "minimumTextHeight = 0.013"),
+             ("topCandidates(1).first else", "topCandidates(1).first, candidate.string.count > 1 else")]:
     assert a in s, a
     s = s.replace(a, b, 1)
 open(p, "w").write(s)

@@ -122,7 +122,7 @@ def cover(number):
     ctx.fill()
     site.figure(ctx, W / 2, H * 0.86, 760)
     site.text(ctx, W / 2, 330, "KENJI", site.DISPLAY, 330, (1, 1, 1), center=True)
-    site.text(ctx, W / 2, H - 90, f"VOLUME {number}", site.DISPLAY, 80, (1, 1, 1), center=True)
+    site.text(ctx, W / 2, H - 70, str(number), site.DISPLAY, 150, (1, 1, 1), center=True)
     return surface
 
 
