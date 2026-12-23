@@ -330,7 +330,7 @@ def card_panel(ctx, x, y, w, h, line, label, label_color):
     clip_panel(ctx, px, py, pw, ph)
     speed_lines(ctx, px + pw / 2, py + ph * 0.62, px, py, pw, ph, count=120, inner=120)
     figure(ctx, px + pw / 2, py + ph * 1.06, ph * 0.555)
-    balloon(ctx, px + pw / 2, py + ph * 0.215, line, 172, (px + pw / 2 + 34, py + ph * 0.50), size=22)
+    balloon(ctx, px + pw / 2, py + ph * 0.215, line, 155, (px + pw / 2 + 34, py + ph * 0.50), size=22)
     ctx.restore()
     panel_frame(ctx, px, py, pw, ph)
     ctx.select_font_face(SANS, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
