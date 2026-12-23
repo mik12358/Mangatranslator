@@ -25,7 +25,7 @@ Release **1.0.0** (23 December 2026) is the first official release. Its app code
 
 Release **1.1.0** adds the **update check**. `UpdateCheck` and `AppVersion` in the core compare the running version (`MangatranslatorVersion` in Info.plist) with GitHub's latest final release. `UpdateChecker` in the app runs it at most once a day (setting `checkForUpdates`, on by default) or from the menu, and only opens the release page. Development builds (`swift run`, or version 0.0.0) skip the daily check.
 
-After 1.1.0, not released yet: **hardening**, without new features. Replies are applied with the languages and page scope of their export; balloon IDs do not depend on the order of Vision's lines; books are replaced with `rename()` and PDFs checked first; damaged JSON files are set aside ("… (damaged).json"); one retry for temporary Ollama errors; addresses without `http://`; clear message for locked PDFs; a slow page in the preview no longer replaces the current one.
+Release **1.1.1** is **hardening**, without new features. Replies are applied with the languages and page scope of their export; balloon IDs do not depend on the order of Vision's lines; books are replaced with `rename()` and PDFs checked first; damaged JSON files are set aside ("… (damaged).json"); one retry for temporary Ollama errors; addresses without `http://`; clear message for locked PDFs; a slow page in the preview no longer replaces the current one.
 
 **Tried on a GitHub macOS runner** (23 December 2026, `scripts/screenshots`): translation, hand correction and rewritten CBZ, list restored after quitting, rotated pages, import of a sample's reply.
 
