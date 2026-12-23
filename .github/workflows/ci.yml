@@ -1,15 +1,27 @@
 name: CI
 
+# Runs only when something it checks has changed: documentation, the website,
+# the license and the RELEASE file (built by release.yml) start nothing.
 on:
   push:
     branches: ["**"]   # tags are built by release.yml
-    paths-ignore:
-      - "**.md"
-      - "docs/**"
+    paths:
+      - "Sources/**"
+      - "Tests/**"
+      - "Package.swift"
+      - "assets/AppIcon.iconset/**"
+      - "scripts/build-app.sh"
+      - "scripts/ci-run.sh"
+      - ".github/workflows/ci.yml"
   pull_request:
-    paths-ignore:
-      - "**.md"
-      - "docs/**"
+    paths:
+      - "Sources/**"
+      - "Tests/**"
+      - "Package.swift"
+      - "assets/AppIcon.iconset/**"
+      - "scripts/build-app.sh"
+      - "scripts/ci-run.sh"
+      - ".github/workflows/ci.yml"
   workflow_dispatch:
 
 # A newer push to the same branch cancels the run that is still going.
@@ -64,12 +76,28 @@ jobs:
         run: ./scripts/ci-run.sh swift build --build-tests
       - name: Test
         run: ./scripts/ci-run.sh swift test --skip-build
-      # The release app is built only for pushes to main.
+      # The .app is built by release.yml. Here it is built only on a manual
+      # run, or when the push changes the icon or the script that builds it.
+      - name: Decide whether to build the app
+        id: app
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          build=false
+          if [ "$EVENT" = workflow_dispatch ]; then
+            build=true
+          elif [ "$EVENT" = push ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            if git diff --name-only "$BEFORE" HEAD | grep -qE '^(assets/AppIcon\.iconset/|scripts/build-app\.sh$)'; then
+              build=true
+            fi
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
       - name: Build app
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: steps.app.outputs.build == 'true'
         run: ./scripts/ci-run.sh ./scripts/build-app.sh
       - name: Upload app
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: steps.app.outputs.build == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: Mangatranslator
