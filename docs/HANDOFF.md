@@ -23,7 +23,7 @@ Release **0.0.7**: a global list of words to keep (`keep.json`, `KeepList` in th
 
 Release **1.0.0** (23 December 2026) is the first official release. Its app code is the same as 0.0.7. It is also the first release made with the shorter release workflow (macOS only, with a build cache).
 
-After 1.0.0, to be released as 1.1.0: **update check**. `UpdateCheck` and `AppVersion` in the core compare the running version (`MangatranslatorVersion` in Info.plist) with GitHub's latest final release. `UpdateChecker` in the app runs it at most once a day (setting `checkForUpdates`, on by default) or from the menu, and only opens the release page. Development builds (`swift run`, or version 0.0.0) skip the daily check.
+Release **1.1.0** adds the **update check**. `UpdateCheck` and `AppVersion` in the core compare the running version (`MangatranslatorVersion` in Info.plist) with GitHub's latest final release. `UpdateChecker` in the app runs it at most once a day (setting `checkForUpdates`, on by default) or from the menu, and only opens the release page. Development builds (`swift run`, or version 0.0.0) skip the daily check.
 
 **Tried on a real Mac by Michele:** everything up to 0.0.6 works (22 December 2026). What came later is checked only by CI.
 
@@ -77,7 +77,7 @@ On Michele's Mac:
 1. **Hand corrections** (0.0.7): the corrected page must match the size and look of the others, and the rewritten CBZ must open in Komga.
 2. **Saved Books** (0.0.7): a book saved for later corrections must open again after quitting.
 3. **Words to Keep** (0.0.7): Find in Selected Books with Ollama running.
-4. **Update check** (next release): with an older version installed, the notice must appear and open the right page.
+4. **Update check** (1.1.0): with an older version installed, the notice must appear and open the right page.
 5. **Rotated pages.** `PDFRasterizer` assumes that `PDFPage.draw(with:to:)` applies the page rotation and the box origin itself. No PDF with rotated pages has been tried.
 
 ## Next steps

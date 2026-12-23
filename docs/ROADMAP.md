@@ -237,9 +237,9 @@ Agreed with Michele on 22 December 2026, released in 0.0.7. TranslateGemma was d
 
 Asked by Michele on 23 December 2026. The app is the same as 0.0.7; since then the project gained a website, a user guide, a new README and the MIT License.
 
-## M13 — Update check 🔄
+## M13 — Update check ✅
 
-Asked by Michele on 23 December 2026. Implemented; not released yet.
+Asked by Michele on 23 December 2026. Released in 1.1.0.
 
 1. **Once a day**, the app reads the latest version number from GitHub. Setting "Check for new versions once a day", on by default.
 2. **Notice in the main window** with Download… (opens the release page), Skip (this version) and hide.
