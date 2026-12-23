@@ -68,7 +68,7 @@ sleep 14; shot main-running
 for _ in $(seq 60); do [ "$(ls "$library" 2>/dev/null | grep -c cbz)" -ge 3 ] && break; sleep 2; done
 sleep 3; shot main-done; ls -la "$library"
 source "$here/edit.sh"
-keys 'keystroke "k" using {command down, option down}'; sleep 2; place 200 120 1000 520; shot words
+keys 'keystroke "k" using {command down, option down}'; sleep 2; place 200 120 860 400; shot words
 
 # Smoke test: quit, reopen (the list must come back), and translate a book
 # whose pages are rotated.
