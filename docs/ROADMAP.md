@@ -233,6 +233,10 @@ Agreed with Michele on 22 December 2026, released in 0.0.7. TranslateGemma was d
 3. **Editable books.** A finished book's pages are moved from the work folder to `Editable/` and can be corrected until the app quits. **Save for Later Corrections** keeps them across sessions; **Translate › Saved Books** opens or deletes saved books. Unsaved copies are deleted at quit and at the next launch.
 4. **Core:** `KeepList`, `KeepCandidates`, `KeepPrompt`, `Corrections`, `EditableBook`, the keep words in the prompt and the export, with tests.
 
+## 1.0.0 — First official release ✅
+
+Asked by Michele on 23 December 2026. The app is the same as 0.0.7; since then the project gained a website, a user guide, a new README and the MIT License.
+
 ## Later ideas (not scheduled; each needs Michele's approval)
 
 - **Retranslate page**: redo one page from the preview with another model or after a prompt change.

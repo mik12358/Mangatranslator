@@ -62,6 +62,8 @@ Release **0.0.7**: a global list of words to keep (`keep.json`, `KeepList` in th
   3. Widens the available space by looking for free rows and columns around the text, and uses half of the space it finds.
   4. Chooses the font size with a binary search between 0.45 and 1.25 times the original line height.
 
+Release **1.0.0** (23 December 2026) is the first official release. Its app code is the same as 0.0.7. It is also the first release made with the shorter release workflow (macOS only, with a build cache).
+
 ## Still to verify
 
 1. **`PDFRasterizer`.** It assumes that `PDFPage.draw(with:to:)` applies the page rotation and the box origin itself. Test it with a PDF that has rotated pages.
