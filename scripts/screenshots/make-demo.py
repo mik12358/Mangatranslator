@@ -2,7 +2,7 @@
 """Draws the demo volumes used for the app's screenshots (original artwork).
 
 Writes the PDFs and translations.json, which demo-ollama.py answers with.
-Same needs as make-site-images.py (cairocffi, fonts Comic Relief and Anton).
+Same needs as make-site-images.py (cairocffi, pypdf, fonts Comic Relief and Anton).
 """
 import importlib.util
 import json
@@ -164,6 +164,26 @@ def main():
             ctx.restore()
             pdf.show_page()
         pdf.finish()
+    # A volume whose pages are stored lying down and turned by /Rotate, to
+    # check that the app shows and letters them upright.
+    pdf = cairo.PDFSurface("/tmp/rotated.pdf", 619.2, 432)
+    ctx = cairo.Context(pdf)
+    for surface in pages[:2]:
+        ctx.save()
+        ctx.translate(0, 432)
+        ctx.rotate(-math.pi / 2)
+        ctx.scale(432 / W, 432 / W)
+        ctx.set_source_surface(surface, 0, 0)
+        ctx.paint()
+        ctx.restore()
+        pdf.show_page()
+    pdf.finish()
+    from pypdf import PdfReader, PdfWriter
+    writer = PdfWriter()
+    for item in PdfReader("/tmp/rotated.pdf").pages:
+        item.rotate(90)
+        writer.add_page(item)
+    writer.write(os.path.join(HERE, "test-rotated", "Rotated.pdf"))
     json.dump(table, open(os.path.join(HERE, "translations.json"), "w"), ensure_ascii=False, indent=1)
     pages[0].write_to_png("/tmp/demo1.png")
     pages[1].write_to_png("/tmp/demo2.png")

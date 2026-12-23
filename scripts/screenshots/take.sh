@@ -69,6 +69,26 @@ for _ in $(seq 60); do [ "$(ls "$library" 2>/dev/null | grep -c cbz)" -ge 3 ] &&
 sleep 3; shot main-done; ls -la "$library"
 source "$here/edit.sh"
 keys 'keystroke "k" using {command down, option down}'; sleep 2; place 200 120 1000 520; shot words
+
+# Smoke test: quit, reopen (the list must come back), and translate a book
+# whose pages are rotated.
+osascript -e 'tell application "Mangatranslator" to quit'; sleep 4
+cat "$support/list.json" > "$out/list-after-quit.json"; ls -R "$support" > "$out/support.txt"
+cp "$here/test-rotated/Rotated.pdf" "$books/"
+python3 - "$support/list.json" "$books/Rotated.pdf" <<'PY'
+import json, sys
+path, pdf = sys.argv[1:]
+saved = json.load(open(path))
+saved["books"].append({"path": pdf, "scope": {"type": "all"}, "state": "idle"})
+json.dump(saved, open(path, "w"))
+PY
+open "$app"; sleep 6; place 20 40 1500 940
+keys 'keystroke return using {command down, shift down}'
+for _ in $(seq 30); do [ -f "$library/Rotated [ITA].cbz" ] && break; sleep 2; done; sleep 2
+shot rotated
+unzip -oq "$library/Rotated [ITA].cbz" -d "$out/rotated" && cat "$out/rotated/ComicInfo.xml"
+{ echo "books: $(ls "$library")"; for f in "$library"/*.cbz; do unzip -tq "$f"; done; } >> "$out/smoke.txt" 2>&1
+ls "$HOME/Library/Logs/DiagnosticReports" 2>/dev/null | grep -i manga >> "$out/smoke.txt"
 /tmp/window list > "$out/windows.txt"
 cp ~/Library/Logs/Mangatranslator/* "$out/" 2>/dev/null
 ls -la "$out"
