@@ -1,12 +1,10 @@
-# Project state (20 December 2026)
+# Project state (23 December 2026)
 
 The project was written in a Claude chat that had no Swift compiler. CI is green: the app builds, and the core tests pass on Linux and on macOS. Milestones M1–M4 of `docs/ROADMAP.md` are implemented. Pre-release `v0.0.1-beta.1` was published. Michele's first try found two Ollama servers on his Mac, which was fixed on his Mac and made visible in the app. M5 (languages, app icon) followed in `v0.0.1-beta.2`. Michele translated a real book with beta.2 and found it working. Release **0.0.1** then added three things: sounds left as they are, browsing the translated pages, and download progress and system gauges. See `docs/ROADMAP.md`. Release **0.0.2** then added M7:
 - translation with an external LLM: Markdown export, reply import, missing balloons recovered with the local model;
 - resuming an interrupted book;
 - pages without text never sent to the model;
 - PDF output.
-
-It compiles and its core is tested by CI, but it has not yet been tried on a real Mac.
 
 Release **0.0.3** followed, after Michele read a real export:
 - the reply comes back as a Markdown file with a header and notes;
@@ -23,6 +21,12 @@ Release **0.0.6**: the book list is saved in `Application Support/Mangatranslato
 
 Release **0.0.7**: a global list of words to keep (`keep.json`, `KeepList` in the core) used by the sound decision (`PipelineSettings.keepsBalloon`), the local prompt and the export; hand corrections from the preview. A finished book's work folder is no longer deleted: it is moved to `Editable/<id>/` with `book.json` (`EditableBook`) and deleted at quit unless saved. Corrections are stored in `Corrections/<bookKey>-<target>.json` and applied by `TranslationPipeline.process` after translating each page; they and the keep list are part of the resume fingerprint. Not verified on a real Mac yet: lettering a corrected page matches the original page size because it renders the PDF at the same `longSide`.
 
+Release **1.0.0** (23 December 2026) is the first official release. Its app code is the same as 0.0.7. It is also the first release made with the shorter release workflow (macOS only, with a build cache).
+
+After 1.0.0, to be released as 1.1.0: **update check**. `UpdateCheck` and `AppVersion` in the core compare the running version (`MangatranslatorVersion` in Info.plist) with GitHub's latest final release. `UpdateChecker` in the app runs it at most once a day (setting `checkForUpdates`, on by default) or from the menu, and only opens the release page. Development builds (`swift run`, or version 0.0.0) skip the daily check.
+
+**Tried on a real Mac by Michele:** everything up to 0.0.6 works (22 December 2026). What came later is checked only by CI.
+
 ## Decisions made by Michele
 
 - **Free, local translation** with Ollama on the Mac mini M4. The model is not bundled into the app: Ollama is already installed and manages the models, and bundling one would mean an app of several GB and two copies of the model in memory.
@@ -32,6 +36,10 @@ Release **0.0.7**: a global list of words to keep (`keep.json`, `KeepList` in th
 - **Minimum system macOS 27.0, built with Xcode 27.3.** Michele first asked for 27.3. He moved it to 27.0 so that the tests can run on the GitHub `xcode-27` runner, which has macOS 27.0.1.
 - **User interface and documentation in English.**
 - **Source and target languages are selectable**, English → Italian by default. Japanese, Chinese and Korean sources are marked experimental, because of vertical lettering. Right-to-left targets are left out.
+- **Finding the best model is up to the user**, with Compare Models. A TranslateGemma engine was dropped to keep the app simple.
+- **One global list of words to keep**, not one per series.
+- **Corrections across sessions only for books the user saves.**
+- **The website, README and guide speak of a generic external AI or LLM**, without naming one.
 - **App icon:** concept D, two speech balloons over manga speed lines.
 - **The app is called Mangatranslator**, like the repository (it was MangaTraduci).
 
@@ -62,16 +70,16 @@ Release **0.0.7**: a global list of words to keep (`keep.json`, `KeepList` in th
   3. Widens the available space by looking for free rows and columns around the text, and uses half of the space it finds.
   4. Chooses the font size with a binary search between 0.45 and 1.25 times the original line height.
 
-Release **1.0.0** (23 December 2026) is the first official release. Its app code is the same as 0.0.7. It is also the first release made with the shorter release workflow (macOS only, with a build cache).
-
 ## Still to verify
 
-1. **`PDFRasterizer`.** It assumes that `PDFPage.draw(with:to:)` applies the page rotation and the box origin itself. Test it with a PDF that has rotated pages.
-2. **`PageEditor`.** It assumes that row 0 of the bitmap's memory is the top row of the image. If erasures land in the wrong place (flipped vertically), the problem is here.
-3. **Drag and drop.** Check that `dropDestination(for: URL.self)` works for files and folders dropped from the Finder.
-4. **Quality on a real book.** The grouping and erasing thresholds, the text size and the translation quality of `qwen3:8b` need tuning on Michele's PDFs.
-5. **Speed.** Measure the time per page on the Mac mini M4.
+On Michele's Mac:
+
+1. **Hand corrections** (0.0.7): the corrected page must match the size and look of the others, and the rewritten CBZ must open in Komga.
+2. **Saved Books** (0.0.7): a book saved for later corrections must open again after quitting.
+3. **Words to Keep** (0.0.7): Find in Selected Books with Ollama running.
+4. **Update check** (next release): with an older version installed, the notice must appear and open the right page.
+5. **Rotated pages.** `PDFRasterizer` assumes that `PDFPage.draw(with:to:)` applies the page rotation and the box origin itself. No PDF with rotated pages has been tried.
 
 ## Next steps
 
-See `docs/ROADMAP.md`: milestones M1–M5 agreed with Michele on 20 December 2026 (models and Ollama control, progress and activity log, choosing what to translate, model comparison), then M5 (source and target languages, app icon) and M6 (first real test and release 0.0.1), plus the later ideas.
+See `docs/ROADMAP.md`. The only idea left is **Retranslate page**; it needs Michele's approval.

@@ -31,6 +31,7 @@ Each page goes through these steps:
   - `SavedList`: the book list kept between launches, and `matchBook`, which finds the export a reply belongs to;
   - `KeepList`: the global words to keep, `KeepCandidates` (first selection by rules) and `KeepPrompt` (sorting by the local model);
   - `Editing`: `Corrections` (hand corrections by balloon ID) and `EditableBook` (a finished book kept for corrections);
+  - `UpdateCheck`: `AppVersion` (parsing and order) and what to do with GitHub's latest release;
   - `Language`: the table of languages (codes, names, file codes, Vision codes, letter case, spaces, writing direction, experimental sources), used by the prompt, the output names and ComicInfo.
 - `Sources/Mangatranslator`: the macOS-only app. `Package.swift` declares this target only under `#if os(macOS)`. It contains:
   - `Imaging`: PDF, OCR, JPEG;
@@ -51,6 +52,7 @@ Each page goes through these steps:
   - `OllamaController`: start and stop Ollama, plus `ActivityLog`, the on-screen log and log files;
   - `AppModel`, with `AppModel+Keep` (finding words to keep) and `AppModel+Editing` (corrections and saved books);
   - `CompareModel`;
+  - `UpdateChecker`: the daily and manual update check, and its notice in the main window;
   - `SystemMonitor`: RAM, CPU and GPU readings via Mach and IOKit, plus `ModelPuller` for streamed downloads;
   - the views: `App`, `MainView`, `PreviewViews`, `LogsView`, `CompareView`, `ExportsView`, `KeepListView` (also `SavedBooksView`), `SettingsView`.
 - `Tests/MangaCoreTests`: XCTest tests for the core.

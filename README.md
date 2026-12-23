@@ -23,7 +23,7 @@ The app is free. If it lets you read a series that was never translated, a coffe
 - **The whole page, not just the text.** Apple Vision reads each line, the lines are grouped into balloons, the original lettering is covered with the balloon's own colour and the translation is lettered in its place, at the largest size that fits.
 - **A real translator, on your Mac.** The translation comes from an AI model running in [Ollama](https://ollama.com) on your Mac, one page at a time, with the previous page as context. It is told to keep names, honorifics and forms of address consistent, and to leave grunts and sighs alone.
 - **Ready for Komga.** Each book becomes `Title [ITA].cbz` with a `ComicInfo.xml` that tells Komga the language and the reading direction. Write it straight into your library folder, even a network share. PDF output is there too.
-- **Or bring a big model.** For a series you care about, export the book's text as a Markdown file for Claude or another large model, and import its reply. Only the text leaves the Mac, never the pages. The app letters the pages and fills in, with the local model, any balloon the big model skipped.
+- **Or bring a big model.** For a series you care about, export the book's text as a Markdown file for the external LLM of your choice, and import its reply. Only the text leaves the Mac, never the pages. The app letters the pages and fills in, with the local model, any balloon the big model skipped.
 - **Fix any balloon by hand.** Click a balloon in the preview, type a better line, and the page and the CBZ are redone in seconds. Your corrections are remembered for the next time.
 - **Words to keep.** One list of names, honorifics and sounds that must not be translated, suggested by the local model from your own books and checked by you.
 - **Try before you commit.** Translate a page range or a sample of 5%, 10% or 25% of a book, compare two models side by side on the same page, and watch the translated pages appear next to the originals while it works.
@@ -41,7 +41,7 @@ Everything is explained step by step in the [user guide](docs/USER_GUIDE.md).
 ## Good to know
 
 - **Which model is best?** It depends on your books, your languages and your Mac, so finding the best model is up to you. The default suits a Mac with 16 GB of memory; try others from Ollama with **Compare Models** on a few pages before translating a whole series.
-- **Private by default.** Pages, text and translations stay on your Mac. Text leaves it only when you choose to export a book for an external LLM, and the export window says so.
+- **Private by default.** Pages, text and translations stay on your Mac. Text leaves it only when you choose to export a book for an external LLM, and the export window says so. From version 1.1.0 the app also asks GitHub once a day whether a new version exists; it sends nothing about your books, and you can turn it off.
 - **Your files are safe.** The PDFs are only read. Each CBZ is written to a temporary file and renamed when complete, so an interrupted run never leaves a broken file in your library.
 - **Limits.** Balloons with a plain background give the cleanest result; text over artwork is lettered with an outline. Hand-drawn sound effects are not read and stay as drawn. A page takes a few seconds; the translation is the slow part.
 

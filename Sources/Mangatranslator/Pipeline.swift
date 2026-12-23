@@ -28,6 +28,11 @@ enum SettingsKey {
     static let exportGlossary = "exportGlossary"
     static let exportSeriesNotes = "exportSeriesNotes"
 
+    static let checkForUpdates = "checkForUpdates"
+    static let lastUpdateCheck = "lastUpdateCheck"
+    static let latestVersion = "latestVersion"
+    static let skippedVersion = "skippedVersion"
+
     static let defaultModel = "gemma4:12b-it-qat"
 
     static let defaults: [String: Any] = [
@@ -52,7 +57,8 @@ enum SettingsKey {
         exportSplit: false,
         exportSplitPages: 50,
         exportGlossary: true,
-        exportSeriesNotes: true
+        exportSeriesNotes: true,
+        checkForUpdates: true
     ]
 }
 

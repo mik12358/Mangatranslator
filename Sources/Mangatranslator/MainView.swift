@@ -5,12 +5,14 @@ import UniformTypeIdentifiers
 
 struct MainView: View {
     @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var updates: UpdateChecker
     @AppStorage(SettingsKey.autoStartOllama) private var autoStartOllama = false
     @State private var isTargeted = false
 
     var body: some View {
         HSplitView {
             VStack(alignment: .leading, spacing: 10) {
+                UpdateBanner()
                 OllamaPanel()
                 LanguageBar()
                 OutputFolderRow()
@@ -54,6 +56,13 @@ struct MainView: View {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(10))
                 if case .ready = model.ollamaState { await model.refreshStatus() }
+            }
+        }
+        .task {
+            // The check itself runs at most once a day.
+            while !Task.isCancelled {
+                await updates.checkIfDue()
+                try? await Task.sleep(for: .seconds(3600))
             }
         }
     }

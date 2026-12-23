@@ -869,3 +869,51 @@ final class EditingTests: XCTestCase {
                                                        label: "external"))
     }
 }
+
+final class UpdateCheckTests: XCTestCase {
+    private func v(_ text: String) throws -> AppVersion { try XCTUnwrap(AppVersion(text)) }
+
+    func testParsing() throws {
+        XCTAssertEqual(try v("v1.2.3").description, "1.2.3")
+        XCTAssertEqual(try v("0.0.1-beta.2").description, "0.0.1-beta.2")
+        XCTAssertEqual(try v("v1.0.0"), try v("1.0.0"))
+        for bad in ["", "v", "1.0", "1.0.0.0", "1.x.0", "1.0.0-", "1.0.0-a..b", "1.0.0-a/b", "-1.0.0", "+1.0.0", "latest"] {
+            XCTAssertNil(AppVersion(bad), bad)
+        }
+    }
+
+    func testOrder() throws {
+        let ordered = ["0.0.7", "0.0.10", "1.0.0-alpha", "1.0.0-beta.2", "1.0.0-beta.10", "1.0.0", "1.0.1", "1.10.0", "2.0.0"]
+        for (a, b) in zip(ordered, ordered.dropFirst()) {
+            XCTAssertLessThan(try v(a), try v(b))
+            XCTAssertFalse(try v(b) < v(a))
+        }
+        XCTAssertFalse(try v("1.0.0") < v("1.0.0"))
+    }
+
+    func testReply() throws {
+        let reply = Data(#"{"tag_name": "v1.1.0", "html_url": "https://example.com/evil", "assets": []}"#.utf8)
+        let latest = try XCTUnwrap(UpdateCheck.latestVersion(from: reply))
+        XCTAssertEqual(UpdateCheck.releasePage(for: latest).absoluteString,
+                       "https://github.com/mik12358/Mangatranslator/releases/tag/v1.1.0")
+        XCTAssertNil(UpdateCheck.latestVersion(from: Data(#"{"message": "Not Found"}"#.utf8)))
+        XCTAssertNil(UpdateCheck.latestVersion(from: Data("<html>".utf8)))
+    }
+
+    func testDueOnceADay() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertTrue(UpdateCheck.isDue(last: nil, now: now))
+        XCTAssertFalse(UpdateCheck.isDue(last: now.addingTimeInterval(-3600), now: now))
+        XCTAssertTrue(UpdateCheck.isDue(last: now.addingTimeInterval(-86_400), now: now))
+        XCTAssertTrue(UpdateCheck.isDue(last: now.addingTimeInterval(3600), now: now))
+    }
+
+    func testOffer() throws {
+        let current = try v("1.0.0")
+        XCTAssertTrue(UpdateCheck.shouldOffer(try v("1.1.0"), current: current, skipped: nil))
+        XCTAssertFalse(UpdateCheck.shouldOffer(try v("1.1.0"), current: current, skipped: try v("1.1.0")))
+        XCTAssertTrue(UpdateCheck.shouldOffer(try v("1.2.0"), current: current, skipped: try v("1.1.0")))
+        XCTAssertFalse(UpdateCheck.shouldOffer(current, current: current, skipped: nil))
+        XCTAssertFalse(UpdateCheck.shouldOffer(try v("0.0.7"), current: current, skipped: nil))
+    }
+}

@@ -15,11 +15,14 @@ struct MangatranslatorApp: App {
     @StateObject private var log: ActivityLog
     @StateObject private var model: AppModel
     @StateObject private var compare = CompareModel()
+    @StateObject private var updates: UpdateChecker
 
     init() {
         let log = ActivityLog()
         _log = StateObject(wrappedValue: log)
         _model = StateObject(wrappedValue: AppModel(log: log))
+        // After AppModel, which registers the default settings.
+        _updates = StateObject(wrappedValue: UpdateChecker())
     }
 
     var body: some Scene {
@@ -28,8 +31,9 @@ struct MangatranslatorApp: App {
                 .environmentObject(model)
                 .environmentObject(log)
                 .environmentObject(compare)
+                .environmentObject(updates)
         }
-        .commands { AppCommands(model: model) }
+        .commands { AppCommands(model: model, updates: updates) }
 
         Window("Compare Models", id: WindowID.compare) {
             CompareView()
@@ -70,9 +74,14 @@ struct MangatranslatorApp: App {
 
 struct AppCommands: Commands {
     @ObservedObject var model: AppModel
+    @ObservedObject var updates: UpdateChecker
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            Button("Check for Updates…") { Task { await updates.checkNow() } }
+                .disabled(updates.isChecking)
+        }
         CommandGroup(after: .newItem) {
             Button("Add PDFs or Folders…") { MainView.choose(into: model) }
                 .keyboardShortcut("o")

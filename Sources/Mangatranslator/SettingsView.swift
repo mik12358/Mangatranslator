@@ -16,6 +16,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.samplesFolder) private var samplesFolder = ""
     @AppStorage(SettingsKey.keepSounds) private var keepSounds = true
     @AppStorage(SettingsKey.outputFormat) private var outputFormat = "cbz"
+    @AppStorage(SettingsKey.checkForUpdates) private var checkForUpdates = true
     @AppStorage(SettingsKey.recoverWithLocalModel) private var recoverWithLocalModel = true
 
     private static let suggestedFonts = [
@@ -85,6 +86,11 @@ struct SettingsView: View {
                         Button("Reset") { samplesFolder = "" }
                     }
                 }
+            }
+            Section("Updates") {
+                Toggle("Check for new versions once a day", isOn: $checkForUpdates)
+                    .help("Asks GitHub for the latest version number. Nothing about your books is sent, "
+                          + "and nothing is installed by itself.")
             }
         }
         .formStyle(.grouped)

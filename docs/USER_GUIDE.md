@@ -33,7 +33,7 @@ Books that are already translated are skipped; you can change this in Settings. 
 
 ## Translating with an external LLM
 
-For example Claude. A large model that sees the whole book keeps names and voices consistent.
+Any large AI model that accepts and writes text files will do. A model that sees the whole book keeps names and voices consistent.
 1. Choose **Export for External LLM…** from a book's context menu. The app reads the text and writes a Markdown file with instructions, an optional glossary, and every balloon with an ID such as `[p012-b03]` and a length hint. Only the text leaves the Mac, never the images.
 2. Give the file to the LLM. The request asks it for a downloadable Markdown reply with:
    - a header line naming the book;
@@ -82,9 +82,21 @@ Translate › Compare Models… Choose a book, a page and two models. The page i
 
 It depends on the books, the languages and the Mac, so finding the best model is up to you. The default is a reasonable start on a Mac with 16 GB; try others from Ollama with Compare Models on a few pages of your own books before translating a whole series.
 
+## Settings
+
 In Settings (⌘,) you can change the Ollama address and auto-start, the model, the font, all caps, page size, JPEG quality, the samples folder and more.
 
+## Updates
+
+From version 1.1.0, the app asks GitHub once a day whether a new version has been released. If there is one, a notice appears at the top of the window:
+- **Download…** opens the release page in the browser. Nothing is downloaded or installed by itself: quit the app, then replace it as described in [Installing a release](#installing-a-release).
+- **Skip** hides that version until a newer one comes out; **✕** hides the notice for now.
+
+Use **Mangatranslator › Check for Updates…** to check at any time. To stop the daily check, turn off "Check for new versions once a day" in Settings. The check only reads the latest version number: nothing about your books is sent.
+
 ## Troubleshooting
+
+**The app does not open, with error -47.** An earlier copy is still running or being replaced. Run `killall Mangatranslator` in Terminal, move the app to the Trash, unzip it again and retry.
 
 **The app shows an old Ollama version, or a model you have is missing.** Two Ollama servers may be running on the same port, for example Ollama.app and an old LaunchAgent. The app warns about this in the Ollama panel. To see them, run `sudo lsof -nP -iTCP:11434 -sTCP:LISTEN` in Terminal, and keep only one.
 
