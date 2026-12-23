@@ -11,10 +11,23 @@ app=/Applications/Mangatranslator.app
 support="$HOME/Library/Application Support/Mangatranslator"
 library="$HOME/Komga/Manga"; books="$HOME/Manga PDF"
 
-url=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/latest" \
-  | python3 -c "import json,sys; print(json.load(sys.stdin)['assets'][0]['browser_download_url'])")
-curl -fsSL -o /tmp/app.zip "$url" && ditto -x -k /tmp/app.zip /Applications
+# The virtual Mac has no Neural Engine or GPU for Vision: read text on the CPU.
+python3 - <<'PY'
+p = "Sources/Mangatranslator/Imaging.swift"
+s = open(p).read()
+a = "        request.usesLanguageCorrection = true\n"
+assert a in s
+s = s.replace(a, a + """        for (stage, devices) in try request.supportedComputeStageDevices {
+            for device in devices { if case .cpu = device { request.setComputeDevice(device, for: stage) } }
+        }
+""", 1)
+open(p, "w").write(s)
+PY
+VERSION="$(tr -d 'v[:space:]' < RELEASE)" ./scripts/build-app.sh > "$out/build.log" 2>&1 || { tail -30 "$out/build.log"; exit 1; }
+cp -R build/Mangatranslator.app /Applications/
 swiftc -o /tmp/window "$here/window.swift"
+swiftc -o /tmp/probe "$here/probe.swift" && /tmp/probe "$here/Kenji Vol 01.pdf" > "$out/probe.txt" 2>&1
+/tmp/window resize > "$out/modes.txt"; sleep 3
 mkdir -p "$support" "$library" "$books"; cp "$here"/*.pdf "$books/"
 python3 - "$support" "$books" <<'PY'
 import glob, json, sys
@@ -50,7 +63,7 @@ shot() { # the frontmost window
 open "$app"; sleep 6
 system_profiler SPDisplaysDataType | grep -i resolution
 screencapture -x "$out/screen.png"
-place 40 40 1500 960
+place 20 40 1500 940
 keys 'keystroke return using {command down, shift down}'
 sleep 14; shot main-running
 for _ in $(seq 60); do [ "$(ls "$library" 2>/dev/null | grep -c cbz)" -ge 3 ] && break; sleep 2; done

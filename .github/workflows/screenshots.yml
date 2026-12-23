@@ -1,6 +1,6 @@
 name: Screenshots
 
-# Photographs the latest release on a macOS runner, for the website. The
+# Photographs the app on a macOS runner, for the website. The
 # pictures are pushed to the "screenshots-output" branch.
 on:
   workflow_dispatch:
@@ -21,6 +21,8 @@ jobs:
         run: |
           git clone --quiet --no-checkout --filter=blob:none "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
           git checkout --quiet --detach "${{ github.sha }}"
+      - name: Select Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | grep -viE 'beta|release_candidate' | sort -V | tail -1)"
       - name: Take the screenshots
         run: ./scripts/ci-run.sh bash scripts/screenshots/take.sh
       - name: Push the pictures
