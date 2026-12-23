@@ -952,6 +952,11 @@ final class RobustnessTests: XCTestCase {
         for bad in ["", "   ", "ftp://server", "http://"] { XCTAssertNil(address(bad), bad) }
     }
 
+    func testComicInfoDropsControlCharacters() {
+        let xml = ComicInfo.xml(title: "A\u{1}B & C\u{7}", pageCount: 1, rightToLeft: false)
+        XCTAssertTrue(xml.contains("<Title>AB &amp; C</Title>"))
+    }
+
     func testTransientErrors() {
         XCTAssertTrue(OllamaClient.isTransient(OllamaError.server(500, "llama runner process has terminated")))
         XCTAssertTrue(OllamaClient.isTransient(URLError(.networkConnectionLost)))
