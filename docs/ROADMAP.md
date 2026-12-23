@@ -247,6 +247,10 @@ Asked by Michele on 23 December 2026. Released in 1.1.0.
 4. **Nothing is installed by itself:** the app is signed ad hoc, so the user replaces it as before.
 5. **Core:** `AppVersion` and `UpdateCheck`, with tests.
 
+## M14 — Hardening and screenshots 🔄
+
+Asked by Michele on 23 December 2026. Done on `main`; not released yet. A review of the whole code without changing what the app does (see `HANDOFF.md` for the list), and real screenshots for the website, taken on a GitHub runner.
+
 ## Later ideas (not scheduled; each needs Michele's approval)
 
 - **Retranslate page**: redo one page from the preview with another model or after a prompt change.

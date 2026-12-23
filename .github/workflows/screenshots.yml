@@ -1,0 +1,33 @@
+name: Screenshots
+
+# Photographs the app on a macOS runner, for the website. The
+# pictures and smoke.txt are pushed to the "screenshots-output" branch, which
+# can be deleted afterwards. Started by hand only.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  screenshots:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout
+        run: |
+          git clone --quiet --no-checkout --filter=blob:none "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
+          git checkout --quiet --detach "${{ github.sha }}"
+      - name: Select Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | grep -viE 'beta|release_candidate' | sort -V | tail -1)"
+      - name: Take the screenshots
+        run: ./scripts/ci-run.sh bash scripts/screenshots/take.sh
+      - name: Push the pictures
+        if: always()
+        run: |
+          git checkout --quiet --orphan screenshots-output
+          git rm -rfq --cached . && git add -f shots
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Screenshots"
+          git push --quiet --force origin screenshots-output

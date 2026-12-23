@@ -25,6 +25,10 @@ Release **1.0.0** (23 December 2026) is the first official release. Its app code
 
 Release **1.1.0** adds the **update check**. `UpdateCheck` and `AppVersion` in the core compare the running version (`MangatranslatorVersion` in Info.plist) with GitHub's latest final release. `UpdateChecker` in the app runs it at most once a day (setting `checkForUpdates`, on by default) or from the menu, and only opens the release page. Development builds (`swift run`, or version 0.0.0) skip the daily check.
 
+After 1.1.0, not released yet: **hardening**, without new features. Replies are applied with the languages and page scope of their export; balloon IDs do not depend on the order of Vision's lines; books are replaced with `rename()` and PDFs checked first; damaged JSON files are set aside ("… (damaged).json"); one retry for temporary Ollama errors; addresses without `http://`; clear message for locked PDFs; a slow page in the preview no longer replaces the current one.
+
+**Tried on a GitHub macOS runner** (23 December 2026, `scripts/screenshots`): translation, hand correction and rewritten CBZ, list restored after quitting, rotated pages, import of a sample's reply.
+
 **Tried on a real Mac by Michele:** everything up to 0.0.6 works (22 December 2026). What came later is checked only by CI.
 
 ## Decisions made by Michele
@@ -74,11 +78,10 @@ Release **1.1.0** adds the **update check**. `UpdateCheck` and `AppVersion` in t
 
 On Michele's Mac:
 
-1. **Hand corrections** (0.0.7): the corrected page must match the size and look of the others, and the rewritten CBZ must open in Komga.
+1. **Komga** must open a CBZ rewritten after a hand correction.
 2. **Saved Books** (0.0.7): a book saved for later corrections must open again after quitting.
-3. **Words to Keep** (0.0.7): Find in Selected Books with Ollama running.
+3. **Words to Keep** (0.0.7): Find in Selected Books with a real model.
 4. **Update check** (1.1.0): with an older version installed, the notice must appear and open the right page.
-5. **Rotated pages.** `PDFRasterizer` assumes that `PDFPage.draw(with:to:)` applies the page rotation and the box origin itself. No PDF with rotated pages has been tried.
 
 ## Next steps
 
