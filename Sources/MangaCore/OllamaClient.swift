@@ -48,7 +48,7 @@ public struct OllamaClient: Sendable {
     /// nil when it is not a usable address.
     public static func address(from text: String) -> URL? {
         var text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        while text.hasSuffix("/") { text.removeLast() }
+        while text.hasSuffix("/"), !text.hasSuffix("://") { text.removeLast() }
         guard !text.isEmpty else { return nil }
         if !text.contains("://") { text = "http://" + text }
         guard let url = URL(string: text), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
