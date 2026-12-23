@@ -57,7 +57,11 @@ Mangatranslator is free, with no ads and no subscriptions. If it brings a series
 - Text recognition, rendering and lettering: Apple Vision, PDFKit and CoreText.
 - The strip on this page and on the website is drawn by `scripts/make-site-images.py`, with the fonts Comic Relief and Anton (SIL Open Font License).
 
-© 2026 Michele Spinolo. Komga is an independent project; this app is not made or endorsed by Komga, Ollama or Google.
+## License
+
+Mangatranslator is open source under the [MIT License](LICENSE), © 2026 Michele Spinolo.
+
+The fonts used for the site pictures keep their own licence (SIL Open Font License), and the AI models you run in Ollama keep the terms of their makers. Komga is an independent project; this app is not made or endorsed by Komga, Ollama or Google.
 
 ## For developers
 

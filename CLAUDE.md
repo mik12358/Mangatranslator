@@ -113,4 +113,5 @@ If a release for the tag already exists, it does nothing. The workflow creates t
 - Keep the core portable: no AppKit, Vision or CoreText in `MangaCore`, because its tests also run on Linux.
 - Every change to the core comes with tests. Do not call a change finished until CI is green.
 - Do not add external dependencies without asking.
-- No Developer ID and no notarization: ad hoc signing. This rule comes from the selphyC1500print project; ask Michele whether it applies here too.
+- No Developer ID and no notarization: ad hoc signing.
+- The code is under the MIT License (`LICENSE`, © 2026 Michele Spinolo), as for selphyC1500print.

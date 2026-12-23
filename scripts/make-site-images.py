@@ -341,7 +341,7 @@ def social_card(strip_png, icon_png, path):
     ctx.set_font_size(24)
     ctx.set_source_rgb(0.78, 0.76, 0.8)
     ctx.move_to(60, 520)
-    ctx.show_text("Free · runs on your Mac · for Komga")
+    ctx.show_text("Free · open source · runs on your Mac")
     surface.write_to_png(path)
 
 
