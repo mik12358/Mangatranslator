@@ -1,6 +1,5 @@
 #!/bin/bash
-# Takes the app's screenshots on a GitHub macOS runner: installs the latest
-# release, translates the demo volumes and photographs its windows.
+# Takes the app's screenshots on a GitHub macOS runner: builds the app, translates the demo volumes and photographs its windows.
 # It replaces the app's settings and data, so do not run it on your own Mac.
 set -uo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "Only for GitHub runners."; exit 1; }
@@ -11,22 +10,21 @@ app=/Applications/Mangatranslator.app
 support="$HOME/Library/Application Support/Mangatranslator"
 library="$HOME/Komga/Manga"; books="$HOME/Manga PDF"
 
-# The virtual Mac has no Neural Engine or GPU for Vision: read text on the CPU.
+# Vision's accurate text recognition does not run on the virtual Mac, so this
+# build (never published) uses the fast one.
 python3 - <<'PY'
 p = "Sources/Mangatranslator/Imaging.swift"
 s = open(p).read()
-a = "        request.usesLanguageCorrection = true\n"
-assert a in s
-s = s.replace(a, a + """        for (stage, devices) in try request.supportedComputeStageDevices {
-            for device in devices { if case .cpu = device { request.setComputeDevice(device, for: stage) } }
-        }
-""", 1)
+for a, b in [("let request = VNRecognizeTextRequest()\n        request.recognitionLevel = .accurate\n        if !languages",
+              "let request = VNRecognizeTextRequest()\n        request.recognitionLevel = .fast\n        if !languages"),
+             ("minimumTextHeight = 0.006", "minimumTextHeight = 0.013")]:
+    assert a in s, a
+    s = s.replace(a, b, 1)
 open(p, "w").write(s)
 PY
 VERSION="$(tr -d 'v[:space:]' < RELEASE)" ./scripts/build-app.sh > "$out/build.log" 2>&1 || { tail -30 "$out/build.log"; exit 1; }
 cp -R build/Mangatranslator.app /Applications/
 swiftc -o /tmp/window "$here/window.swift"
-swiftc -o /tmp/probe "$here/probe.swift" && /tmp/probe "$here/Kenji Vol 01.pdf" > "$out/probe.txt" 2>&1
 /tmp/window resize > "$out/modes.txt"; sleep 3
 mkdir -p "$support" "$library" "$books"; cp "$here"/*.pdf "$books/"
 python3 - "$support" "$books" <<'PY'
