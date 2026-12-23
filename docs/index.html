@@ -161,38 +161,16 @@ nav .links a:hover { color: var(--text); text-decoration: none; }
 .panel .bar span { margin-left: 10px; font-size: 13px; color: var(--muted); }
 .panel .body { padding: 22px 24px; }
 
+/* Screenshots */
+.shot { width: 100%; height: auto; border-radius: 14px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.09); }
+.shot-note { font-size: 13px; color: var(--muted); margin-top: 18px; }
+
 /* Markdown mock */
 .md { font: 14px/1.7 ui-monospace, "SF Mono", Menlo, monospace; color: #d9d4de; white-space: pre-wrap; margin: 0; }
 .md .h { color: #fff; font-weight: 700; }
 .md .id { color: var(--accent); }
 .md .k { color: #8fd3a8; }
 .md .c { color: #7c7684; }
-
-/* Editor mock */
-.editor .src { font-size: 13px; color: var(--muted); }
-.editor .orig { margin-top: 4px; font-weight: 650; letter-spacing: 0.02em; }
-.editor .field {
-  margin-top: 16px; border-radius: 9px; background: var(--bg); padding: 14px 16px; min-height: 84px;
-  box-shadow: inset 0 0 0 1.5px var(--accent);
-}
-.editor .field::after { content: ""; display: inline-block; width: 2px; height: 1.1em; background: var(--accent); vertical-align: text-bottom; margin-left: 2px; animation: blink 1.1s steps(1) infinite; }
-@keyframes blink { 50% { opacity: 0; } }
-.editor .buttons { display: flex; gap: 10px; margin-top: 18px; }
-.editor .buttons span { padding: 6px 14px; border-radius: 7px; background: var(--bg-3); font-size: 14px; }
-.editor .buttons span:first-child { margin-right: auto; }
-.editor .buttons .save { background: var(--accent); color: #fff; font-weight: 650; }
-
-/* Keep list mock */
-.keep { width: 100%; border-collapse: collapse; font-size: 15px; }
-.keep th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 650; padding: 0 8px 10px; }
-.keep td { padding: 10px 8px; border-top: 1px solid var(--line); }
-.keep td.word { font-weight: 650; }
-.keep td.ex { color: var(--muted); font-size: 13px; }
-.toggle { width: 34px; height: 20px; border-radius: 999px; background: #4a4650; position: relative; display: inline-block; vertical-align: middle; }
-.toggle::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
-.toggle.on { background: var(--accent); }
-.toggle.on::after { left: 16px; }
-.pill { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--bg-3); color: var(--muted); }
 
 /* Cards */
 .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 56px; text-align: left; }
@@ -235,7 +213,6 @@ footer a { color: var(--text); }
   .cards, .start ol, .pipeline { grid-template-columns: 1fr; }
   .feature, .feature.flip { grid-template-columns: 1fr; gap: 36px; padding: 50px 0; }
   .feature.flip .text { order: 0; }
-  .keep .ex { display: none; }
   .compare .tag { font-size: 11px; padding: 4px 9px; bottom: 8px; }
   .compare .tag.left { left: 8px; } .compare .tag.right { right: 8px; }
   .compare .knob { width: 38px; height: 38px; margin: -19px 0 0 -19px; }
@@ -243,7 +220,6 @@ footer a { color: var(--text); }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .editor .field::after { animation: none; }
 }
 </style>
 </head>
@@ -324,6 +300,16 @@ footer a { color: var(--text); }
   </div>
 </section>
 
+<section class="center" style="padding-top: 10px;">
+  <div class="wrap">
+    <p class="eyebrow">See it at work</p>
+    <h2>Original on the left, yours on the right.</h2>
+    <p class="lead">Every page appears as soon as it is lettered, with the time left, the activity log and the load on your Mac.</p>
+    <img class="shot" style="margin-top: 50px;" src="images/app-translating.webp" width="1500" height="940" loading="lazy" alt="Mangatranslator translating a book: the list of books and the progress on the left, the original and the translated page side by side on the right">
+    <p class="shot-note">Screenshots of the app with demo volumes drawn for this page and their prepared translation.</p>
+  </div>
+</section>
+
 <section id="features" style="padding-top: 20px;">
   <div class="wrap">
 
@@ -358,15 +344,7 @@ footer a { color: var(--text); }
         <p>Click any balloon in the preview, type a better line and save. The page is lettered again and the CBZ rewritten in seconds; if the line is too long for the balloon, the app tells you.</p>
         <p>Corrections are remembered: translate the book again and your lines stay. <strong>Save for Later Corrections</strong> keeps a book ready to polish in another session.</p>
       </div>
-      <div class="panel editor">
-        <div class="bar"><i></i><i></i><i></i><span>Correct the Translation</span></div>
-        <div class="body">
-          <p class="src">Read in the original</p>
-          <p class="orig">TO FIND SOMEONE STRONGER THAN ME.</p>
-          <div class="field">A cercare qualcuno più forte di me</div>
-          <div class="buttons"><span>Keep Original</span><span>Cancel</span><span class="save">Save</span></div>
-        </div>
-      </div>
+      <img class="shot" src="images/app-correction.webp" width="740" height="340" loading="lazy" alt="The Correct the Translation window over a translated page, with the original line and the translation to edit">
     </div>
 
     <div class="feature">
@@ -376,18 +354,7 @@ footer a { color: var(--text); }
         <p>Names, honorifics like <strong>-san</strong> and <strong>-dono</strong>, sighs and grunts: keep one list for all your books, and every translator, local or external, is told to leave them alone.</p>
         <p>You don't have to type it. <strong>Find in Selected Books</strong> reads your books and lets the local model make the first selection; you just check it.</p>
       </div>
-      <div class="panel">
-        <div class="bar"><i></i><i></i><i></i><span>Words to Keep</span></div>
-        <div class="body">
-          <table class="keep">
-            <tr><th>Keep</th><th>Word or sound</th><th>Kind</th><th class="ex">Example</th></tr>
-            <tr><td><span class="toggle on"></span></td><td class="word">KENJI</td><td><span class="pill">Name</span></td><td class="ex">WHERE ARE YOU GOING, KENJI?</td></tr>
-            <tr><td><span class="toggle on"></span></td><td class="word">-san</td><td><span class="pill">Honorific</span></td><td class="ex">KENJI-SAN, WAIT FOR ME!</td></tr>
-            <tr><td><span class="toggle on"></span></td><td class="word">HUF</td><td><span class="pill">Sound</span></td><td class="ex">HUF...</td></tr>
-            <tr><td><span class="toggle"></span></td><td class="word">SWORDSMAN</td><td><span class="pill">Other</span></td><td class="ex">THE SWORDSMAN LEFT AT DAWN.</td></tr>
-          </table>
-        </div>
-      </div>
+      <img class="shot" src="images/app-words.webp" width="1000" height="520" loading="lazy" alt="The Words to Keep window: a table of names, honorifics and sounds, each with a switch to keep it or translate it">
     </div>
 
     <div class="center" style="padding-top: 70px;">

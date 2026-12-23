@@ -18,6 +18,10 @@ The app is free. If it lets you read a series that was never translated, a coffe
 
 *Strip drawn for this page. The name "Kenji", the honorific "-san" and the sigh "HUF…" stay as they are, as they would in a published translation.*
 
+![The app translating a book: progress on the left, the original and the translated page side by side on the right](docs/images/app-translating.webp)
+
+*The app at work on a demo volume drawn for this project, with its prepared translation.*
+
 ## What you get
 
 - **The whole page, not just the text.** Apple Vision reads each line, the lines are grouped into balloons, the original lettering is covered with the balloon's own colour and the translation is lettered in its place, at the largest size that fits.
