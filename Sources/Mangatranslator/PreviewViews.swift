@@ -155,11 +155,16 @@ struct PreviewPane: View {
     private func load(_ page: AppModel.ReviewPage, from pdf: URL) async {
         let jpeg = page.jpeg
         let number = page.pageNumber
-        translated = await Task.detached { ImageEncoding.decode(jpeg) }.value
-        original = await Task.detached { () -> CGImage? in
+        let lettered = await Task.detached { ImageEncoding.decode(jpeg) }.value
+        // Browsing fast: a page left behind must not replace the current one.
+        guard !Task.isCancelled else { return }
+        translated = lettered
+        let rendered = await Task.detached { () -> CGImage? in
             guard let document = PDFDocument(url: pdf), let pdfPage = document.page(at: number - 1) else { return nil }
             return PDFRasterizer.render(pdfPage, longSide: 1600)
         }.value
+        guard !Task.isCancelled else { return }
+        original = rendered
     }
 }
 
