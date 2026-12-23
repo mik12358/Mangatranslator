@@ -87,6 +87,25 @@ keys 'keystroke return using {command down, shift down}'
 for _ in $(seq 30); do [ -f "$library/Rotated [ITA].cbz" ] && break; sleep 2; done; sleep 2
 shot rotated
 unzip -oq "$library/Rotated [ITA].cbz" -d "$out/rotated" && cat "$out/rotated/ComicInfo.xml"
+
+# Smoke test: a reply for a sample exported in Italian, imported with French
+# chosen and the book no longer in the list. It must become an Italian sample
+# in the samples folder, never a book in the library.
+osascript -e 'tell application "Mangatranslator" to quit'; sleep 4
+swiftc -o /tmp/seed Sources/MangaCore/*.swift "$here/seed/main.swift" \
+  && /tmp/seed "$books/Kenji Vol 02.pdf" "$support" "$HOME/reply.md"
+echo '{"version": 1, "books": []}' > "$support/list.json"
+defaults write $id samplesFolder "$HOME/Samples"
+defaults write $id targetLanguage fr
+open "$app"; sleep 6; place 20 40 1500 940
+keys 'keystroke "i" using command down'; sleep 2
+keys 'keystroke "g" using {command down, shift down}'; sleep 1
+osascript -e "tell application \"System Events\" to keystroke \"$HOME/reply.md\""; sleep 1
+osascript -e 'tell application "System Events" to key code 36'; sleep 2
+osascript -e 'tell application "System Events" to key code 36'; sleep 12
+shot reply; screencapture -x "$out/reply-screen.png"
+{ echo "samples: $(ls "$HOME/Samples" 2>&1)"; } >> "$out/smoke.txt"
+defaults write $id targetLanguage it
 { echo "books: $(ls "$library")"; for f in "$library"/*.cbz; do unzip -tq "$f"; done; } >> "$out/smoke.txt" 2>&1
 ls "$HOME/Library/Logs/DiagnosticReports" 2>/dev/null | grep -i manga >> "$out/smoke.txt"
 /tmp/window list > "$out/windows.txt"
