@@ -55,7 +55,7 @@ Mangatranslator is free, with no ads and no subscriptions. If it brings a series
 
 - Translation: models run by [Ollama](https://ollama.com); the default is Google's Gemma.
 - Text recognition, rendering and lettering: Apple Vision, PDFKit and CoreText.
-- The strip on this page and on the website is drawn by `scripts/make-site-images.py`, with the fonts Comic Relief and Anton (SIL Open Font License).
+- The strip on this page and on the website is drawn by `scripts/make-site-images.py`, with the fonts Comic Relief, Anton and Inter (SIL Open Font License).
 
 ## License
 

@@ -3,7 +3,7 @@
 strip lettered in English and in Italian, and the social card.
 
 Everything is drawn here, so the site shows no third-party artwork.
-Needs cairocffi (pip install cairocffi) and the fonts Comic Relief and Anton.
+Needs cairocffi (pip install cairocffi) and the fonts Comic Relief, Anton and Inter.
 """
 import math
 import os
@@ -16,6 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "docs", "images")
 LETTERING = "Comic Relief"
 DISPLAY = "Anton"
+SANS = "Inter"
 
 W, H = 1500, 1000
 GUTTER = 22
@@ -127,7 +128,8 @@ def balloon(ctx, cx, cy, text, width, tail, size=30, shout=False):
     # Cover the joint between tail and body.
     ctx.save()
     ctx.translate(cx, cy)
-    ctx.scale(rx - 2, ry - 2)
+    inset = 0.84 if shout else 1
+    ctx.scale(rx * inset - 2, ry * inset - 2)
     ctx.arc(0, 0, 1, 0, 2 * math.pi)
     ctx.restore()
     ctx.set_source_rgb(1, 1, 1)
@@ -298,50 +300,92 @@ def draw_strip(path, lang):
     surface.write_to_png(path)
 
 
-def social_card(strip_png, icon_png, path):
-    cw, ch = 1200, 630
+def rounded(ctx, x, y, w, h, r):
+    ctx.new_sub_path()
+    ctx.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+    ctx.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+    ctx.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+    ctx.arc(x + r, y + r, r, math.pi, 1.5 * math.pi)
+    ctx.close_path()
+
+
+def text(ctx, x, y, string, face, size, color, bold=False, center=False):
+    ctx.select_font_face(face, cairo.FONT_SLANT_NORMAL,
+                         cairo.FONT_WEIGHT_BOLD if bold else cairo.FONT_WEIGHT_NORMAL)
+    ctx.set_font_size(size)
+    ctx.set_source_rgb(*color)
+    if center:
+        x -= ctx.text_extents(string)[4] / 2
+    ctx.move_to(x, y)
+    ctx.show_text(string)
+
+
+def card_panel(ctx, x, y, w, h, line, label, label_color):
+    """One whole panel, on paper, with its language underneath."""
+    pad = 12
+    ctx.set_source_rgb(0.97, 0.96, 0.93)
+    ctx.rectangle(x, y, w, h)
+    ctx.fill()
+    px, py, pw, ph = x + pad, y + pad, w - 2 * pad, h - 2 * pad
+    clip_panel(ctx, px, py, pw, ph)
+    speed_lines(ctx, px + pw / 2, py + ph * 0.62, px, py, pw, ph, count=120, inner=120)
+    figure(ctx, px + pw / 2, py + ph * 1.06, ph * 0.555)
+    balloon(ctx, px + pw / 2, py + ph * 0.215, line, 172, (px + pw / 2 + 34, py + ph * 0.50), size=22)
+    ctx.restore()
+    panel_frame(ctx, px, py, pw, ph)
+    ctx.select_font_face(SANS, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+    ctx.set_font_size(22)
+    lw = ctx.text_extents(label)[4] + 36
+    rounded(ctx, x + w / 2 - lw / 2, y + h - 19, lw, 40, 20)
+    ctx.set_source_rgb(*label_color)
+    ctx.fill()
+    text(ctx, x + w / 2, y + h + 9, label, SANS, 22, (1, 1, 1), bold=True, center=True)
+
+
+def social_card(icon_png, path):
+    """1280 x 640, as GitHub advises; everything stays 60 px from the edges."""
+    cw, ch = 1280, 640
+    red = (1, 0.365, 0.333)
     surface = cairo.ImageSurface(cairo.FORMAT_RGB24, cw, ch)
     ctx = cairo.Context(surface)
     gradient = cairo.LinearGradient(0, 0, cw, ch)
-    gradient.add_color_stop_rgb(0, 0.09, 0.07, 0.10)
-    gradient.add_color_stop_rgb(1, 0.16, 0.06, 0.09)
+    gradient.add_color_stop_rgb(0, 0.08, 0.075, 0.09)
+    gradient.add_color_stop_rgb(1, 0.20, 0.07, 0.09)
     ctx.set_source(gradient)
     ctx.paint()
 
-    strip = cairo.ImageSurface.create_from_png(strip_png)
-    scale = 540 / strip.get_height()
-    ctx.save()
-    ctx.translate(680, 40)
-    ctx.rotate(math.radians(2.5))
-    ctx.scale(scale, scale)
-    ctx.set_source_surface(strip, 0, 0)
-    ctx.paint()
-    ctx.restore()
-
     icon = cairo.ImageSurface.create_from_png(icon_png)
     ctx.save()
-    ctx.translate(60, 70)
-    ctx.scale(110 / icon.get_width(), 110 / icon.get_width())
+    ctx.translate(54, 92)
+    ctx.scale(112 / icon.get_width(), 112 / icon.get_width())
     ctx.set_source_surface(icon, 0, 0)
     ctx.paint()
     ctx.restore()
+    text(ctx, 64, 300, "MANGATRANSLATOR", DISPLAY, 66, (1, 1, 1))
+    text(ctx, 64, 366, "Your manga, in your language.", SANS, 31, red, bold=True)
+    text(ctx, 64, 410, "Translated on your Mac.", SANS, 31, red, bold=True)
+    text(ctx, 64, 500, "Free and open source", SANS, 25, (0.80, 0.78, 0.82))
+    text(ctx, 64, 536, "Ollama + Komga, PDF to CBZ", SANS, 25, (0.80, 0.78, 0.82))
 
+    w, h, y = 280, 460, 80
+    left, right = 610, 940
+    card_panel(ctx, left, y, w, h, TEXT["find"][0], "English", (0.30, 0.28, 0.33))
+    card_panel(ctx, right, y, w, h, TEXT["find"][1], "Italiano", red)
+    # Arrow between the two.
+    cx, cy = (left + w + right) / 2, y + h / 2
+    ctx.arc(cx, cy, 36, 0, 2 * math.pi)
+    ctx.set_source_rgb(*red)
+    ctx.fill()
     ctx.set_source_rgb(1, 1, 1)
-    ctx.select_font_face(DISPLAY, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
-    ctx.set_font_size(62)
-    ctx.move_to(60, 290)
-    ctx.show_text("MANGATRANSLATOR")
-    ctx.select_font_face("DejaVu Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-    ctx.set_font_size(29)
-    ctx.set_source_rgb(1, 0.42, 0.45)
-    for i, line in enumerate(["Your manga, in your language.", "Translated on your Mac."]):
-        ctx.move_to(60, 360 + i * 46)
-        ctx.show_text(line)
-    ctx.select_font_face("DejaVu Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
-    ctx.set_font_size(24)
-    ctx.set_source_rgb(0.78, 0.76, 0.8)
-    ctx.move_to(60, 520)
-    ctx.show_text("Free · open source · runs on your Mac")
+    ctx.set_line_width(6)
+    ctx.set_line_cap(cairo.LINE_CAP_ROUND)
+    ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+    ctx.move_to(cx - 15, cy)
+    ctx.line_to(cx + 15, cy)
+    ctx.move_to(cx + 3, cy - 12)
+    ctx.line_to(cx + 15, cy)
+    ctx.line_to(cx + 3, cy + 12)
+    ctx.stroke()
     surface.write_to_png(path)
 
 
@@ -352,7 +396,7 @@ def main():
     draw_strip(en, "en")
     draw_strip(it, "it")
     icon = os.path.join(ROOT, "assets", "AppIcon.iconset", "icon_256x256@2x.png")
-    social_card(it, icon, os.path.join(OUT, "social-card.png"))
+    social_card(icon, os.path.join(OUT, "social-preview.png"))
     print("Wrote", OUT)
 
 
