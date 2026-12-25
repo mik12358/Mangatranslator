@@ -17,3 +17,4 @@ sleep 1; /tmp/window click 966 619; sleep 6
 { echo "correction rewrote the CBZ: $([ "$before" != "$(md5 -q "$book")" ] && echo yes || echo NO)"
   unzip -tq "$book"; } >> "$out/smoke.txt" 2>&1
 shot corrected
+/tmp/window click 495 132; sleep 2   # Save for Later, above the pages

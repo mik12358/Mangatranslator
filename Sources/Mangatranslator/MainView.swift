@@ -320,6 +320,8 @@ struct StatusBar: View {
         case .downloadModel: return "The chosen model is not on this Mac yet: download it first."
         case .waitForDownload: return "Downloading the model. You can go on adding books."
         case .translateWaiting, .translateSelected: return "Ready. Nothing starts until you click Translate."
+        case .nothing where model.jobs.contains(where: { if case .exported = $0.status { return true } else { return false } }):
+            return "Waiting for the reply of the external LLM: drop its file on the window when it is ready."
         case .nothing: return "No book is waiting. Add more, or translate one again from its menu."
         case .stop: return ""
         }

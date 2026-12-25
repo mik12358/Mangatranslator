@@ -47,7 +47,7 @@ public enum NextStep: Equatable, Sendable {
         case .waitForDownload: return "Downloading Model…"
         case let .translateWaiting(count): return count == 1 ? "Translate Book" : "Translate \(count) Books"
         case let .translateSelected(count): return "Translate \(count) Selected Books"
-        case .nothing: return "Up to Date"
+        case .nothing: return "All Done"
         }
     }
 

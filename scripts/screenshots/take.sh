@@ -111,8 +111,9 @@ shot reply; screencapture -x "$out/reply-screen.png"
 { echo "samples: $(ls "$HOME/Samples" 2>&1)"; } >> "$out/smoke.txt"
 /tmp/window click 110 875; sleep 2; shot external   # Tools > External LLM
 keys 'keystroke "w" using command down'; sleep 1
-/tmp/window click 110 931; sleep 2; shot saved
-keys 'keystroke "w" using command down'; sleep 1
+/tmp/window click 110 931; sleep 2; place 200 120 820 420; shot saved
+/tmp/window click 975 207; sleep 3   # Open, on its only row
+keys 'keystroke "w" using command down'; sleep 1; shot saved-open
 /tmp/window click 110 959; sleep 3; shot compare
 keys 'keystroke "w" using command down'; sleep 1
 keys 'keystroke "," using command down'; sleep 2; shot settings
@@ -134,6 +135,7 @@ defaults write $id model other:1b
 open "$app"; sleep 6; place 20 40 1500 940; sleep 3
 /tmp/window click 110 196; sleep 3; shot light-download
 defaults delete $id model
+source "$here/checks.sh"
 { echo "books: $(ls "$library")"; for f in "$library"/*.cbz; do unzip -tq "$f"; done; } >> "$out/smoke.txt" 2>&1
 ls "$HOME/Library/Logs/DiagnosticReports" 2>/dev/null | grep -i manga >> "$out/smoke.txt"
 /tmp/window list > "$out/windows.txt"

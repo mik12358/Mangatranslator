@@ -43,6 +43,7 @@ struct ExportsView: View {
                                        systemImage: "arrow.left.arrow.right.square",
                                        description: Text("Exported books stay here until you delete them, so a reply "
                                                          + "can be imported days later."))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 Table(model.exports, selection: $selection) {
                     TableColumn("Book") { summary in
@@ -54,6 +55,7 @@ struct ExportsView: View {
                                 .lineLimit(1)
                         }
                     }
+                    .width(min: 220, ideal: 360)
                     TableColumn("Exported") { summary in
                         Text(summary.created.formatted(date: .abbreviated, time: .shortened))
                     }

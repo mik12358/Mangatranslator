@@ -119,7 +119,7 @@ private struct SingleBook: View {
         if let result {
             Button(result.title) { NSWorkspace.shared.activateFileViewerSelecting([result.url]) }
         }
-        if count > 1, !model.isRunning, model.ollamaStateIsReady {
+        if count > 1 || again, !model.isRunning, model.ollamaStateIsReady {
             Button(again ? "Translate Again" : "Translate Only This Book") { model.translate([job.id]) }
         }
     }

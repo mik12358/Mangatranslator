@@ -208,7 +208,10 @@ struct BookRow: View {
                     if let mark {
                         Image(systemName: mark.symbol).foregroundStyle(mark.color).font(.caption)
                     }
-                    Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(status)
+                        .font(.caption)
+                        .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+                        .lineLimit(1)
                 }
                 if job.status == .running, let progress = model.progress {
                     ProgressView(value: Double(min(progress.bookPagesDone, progress.pages)),

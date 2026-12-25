@@ -158,6 +158,7 @@ struct SavedBooksView: View {
                 ContentUnavailableView("No Saved Books", systemImage: "bookmark",
                                        description: Text("After a book has been translated, click “Save for Later” "
                                                          + "above its pages to correct it in a later session."))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 Table(model.savedBooks, selection: $selection) {
                     TableColumn("Book") { book in

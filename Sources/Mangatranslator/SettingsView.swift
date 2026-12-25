@@ -91,8 +91,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 560)
-        .padding()
+        .frame(width: 600, height: 660)
         .disabled(model.isRunning)
     }
 
