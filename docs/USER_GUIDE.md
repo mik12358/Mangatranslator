@@ -35,7 +35,7 @@ Download the zip from [Releases](https://github.com/mik12358/Mangatranslator/rel
 
 Partial translations (page ranges and samples) go to the samples folder (default `~/Documents/Mangatranslator Samples`) and are named after the model, for example `Vol 01 [ITA sample 10% gemma4-12b-it-qat].cbz`. They never go to the library.
 
-Books that are already translated are skipped; you can change this in Settings. Each CBZ is written to a temporary file and renamed only when it is complete, so an interrupted run never leaves a half-written file in the library.
+Books that are already translated are skipped. To redo one, select it and click **Translate Again** in the options: its file is replaced when the new one is complete. A setting does the same for every book. Each CBZ is written to a temporary file and renamed only when it is complete, so an interrupted run never leaves a half-written file in the library.
 
 ## Translating with an external LLM
 
