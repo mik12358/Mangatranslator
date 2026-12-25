@@ -33,6 +33,8 @@ Download the zip from [Releases](https://github.com/mik12358/Mangatranslator/rel
    - **Memory:** the options show the models Ollama has in memory, each with an **Unload** button, and the use of RAM, CPU and GPU.
 6. **Komga.** Scan the library.
 
+While it translates or downloads a model, the app keeps the Mac awake; the display can still turn off. Two books with the same file name cannot be saved in the same folder: the app tells you, and you rename one of the PDFs or choose another folder. Books on an external disk or a network share that is not connected leave the list and come back when it is.
+
 Partial translations (page ranges and samples) go to the samples folder (default `~/Documents/Mangatranslator Samples`) and are named after the model, for example `Vol 01 [ITA sample 10% gemma4-12b-it-qat].cbz`. They never go to the library.
 
 Books that are already translated are skipped. To redo one, select it and click **Translate Again** in the options: its file is replaced when the new one is complete. A setting does the same for every book. Each CBZ is written to a temporary file and renamed only when it is complete, so an interrupted run never leaves a half-written file in the library.

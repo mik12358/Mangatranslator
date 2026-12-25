@@ -28,7 +28,7 @@ Each page goes through these steps:
   - `PullProgress` and `SystemStats`: model download progress and the gauge arithmetic;
   - `Records`: `BalloonID`, `BalloonRecord`, `ExportManifest`, `PageRecord`, `ResumeState`, `StableHash`;
   - `ExternalTranslation`: the Markdown for an external LLM, the reply parser, the length hint, the glossary candidates and the splitting;
-  - `SavedList`: the book list kept between launches, and `matchBook`, which finds the export a reply belongs to;
+  - `SavedList`: the book list kept between launches, `Volumes` (is the disk of a path connected?), and `matchBook`, which finds the export a reply belongs to;
   - `KeepList`: the global words to keep, `KeepCandidates` (first selection by rules) and `KeepPrompt` (sorting by the local model);
   - `Editing`: `Corrections` (hand corrections by balloon ID) and `EditableBook` (a finished book kept for corrections);
   - `NextStep`: what the main button of the window does now;
@@ -44,7 +44,7 @@ Each page goes through these steps:
     - `OutputFormat`;
     - `AppFolders`: Application Support, Exports, Work;
     - `BookIdentity`: path, size and date of the PDF;
-    - `WorkFolder`;
+    - `WorkFolder`; `PageFile`, which reads finished pages as mapped files: replace them, never rewrite them in place;
     - `ExportStore`: manifests of exported books, and `all()` / `remove`;
     - `ListStore`: the saved book list;
     - `KeepStore`, `CorrectionStore` and `EditableStore`: the words to keep, the corrections and the editable books;
@@ -54,14 +54,14 @@ Each page goes through these steps:
   - `AppModel`, with `AppModel+Keep` (finding words to keep) and `AppModel+Editing` (corrections and saved books);
   - `CompareModel`;
   - `UpdateChecker`: the daily and manual update check, and its notice in the main window;
-  - `SystemMonitor`: RAM, CPU and GPU readings via Mach and IOKit, plus `ModelPuller` for streamed downloads;
+  - `SystemMonitor`: RAM, CPU and GPU readings via Mach and IOKit, plus `ModelPuller` for streamed downloads and `KeepAwake`, which stops the Mac from sleeping during long work;
   - the views:
     - `Design`: spacing, colours, `Card`, `Caption`, covers. Reuse these in every window. Do not set `.tint` on a whole window: it colours the text of every button;
     - `MainView`: the window, the main button and the status line; `Sidebar`: books and Tools; `Inspector`: the options; `WelcomeView`: the first screen; `Sheets`: pages and export;
     - `App`, `PreviewViews`, `LogsView`, `CompareView`, `ExportsView` (the External LLM window), `KeepListView` (also `SavedBooksView`), `SettingsView`.
 - `Tests/MangaCoreTests`: XCTest tests for the core.
 - `docs/index.html`: the website (GitHub Pages from `main` › `/docs`, https://mik12358.github.io/Mangatranslator/), in the style of the selphyC1500print site. Its pictures in `docs/images` are drawn by `scripts/make-site-images.py` (cairocffi, fonts Comic Relief, Anton and Inter): an original strip in English and Italian, and the social card. No third-party manga artwork on the site or in the README.
-- `scripts/screenshots/`: the website's screenshots, also used as a smoke test of the real app. `.github/workflows/screenshots.yml` (started by hand) builds the app on a macOS runner, translates the demo volumes drawn by `make-demo.py` with `demo-ollama.py` standing in for Ollama, photographs the windows and tries a correction, a relaunch, rotated pages, the import of a sample's reply, stop and resume, a saved book and the export. The clicks use fixed positions in a 1500 × 940 window: update them when the layout changes. Vision's accurate recognition does not run on the virtual Mac, so that build reads text with the fast one: it says nothing about OCR or translation quality.
+- `scripts/screenshots/`: the website's screenshots, also used as a smoke test of the real app. `.github/workflows/screenshots.yml` (started by hand) builds the app on a macOS runner, translates the demo volumes drawn by `make-demo.py` with `demo-ollama.py` standing in for Ollama, photographs the windows and tries a correction, a relaunch, rotated pages, the import of a sample's reply, stop and resume, a saved book, the export and, in `checks.sh`, the cases of the December 2026 review (same names, a missing disk, Ollama going away, two replies together). The clicks use fixed positions in a 1500 × 940 window: update them when the layout changes. Vision's accurate recognition does not run on the virtual Mac, so that build reads text with the fast one: it says nothing about OCR or translation quality.
 - `docs/USER_GUIDE.md`: the step-by-step guide; the README is the short, promotional overview, with the Buy Me a Coffee links (https://buymeacoffee.com/mich12358).
 - `assets/`: the app icon. `scripts/make-icon.py` draws `AppIcon.svg` and the PNGs of `AppIcon.iconset`; it needs cairosvg or rsvg-convert. The PNGs are committed, and `build-app.sh` turns them into `.icns` with `iconutil`. After changing the icon, run the script and commit the PNGs.
 

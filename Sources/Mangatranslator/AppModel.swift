@@ -219,7 +219,7 @@ final class AppModel: ObservableObject {
         let books = jobs.map { job -> SavedBook in
             switch job.status {
             case .idle, .queued:
-                return SavedBook(path: job.url.path, scope: job.scope, state: .idle)
+                return SavedBook(path: job.url.path, scope: job.scope, state: .idle, external: job.isApplying ? true : nil)
             case .running, .cancelled:
                 return SavedBook(path: job.url.path, scope: job.scope, state: .cancelled, external: job.isApplying ? true : nil)
             case let .done(url):

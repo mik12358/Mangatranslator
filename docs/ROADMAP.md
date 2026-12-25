@@ -262,6 +262,10 @@ Asked by Michele on 25 December 2026, in the style of SELPHY CP1500 Print and as
 5. **External LLM window** in three steps: export, translate elsewhere, import the reply.
 6. **Style:** the spacing, cards and status line of the Selphy app, the red of the icon only for the main action and the progress, light and dark appearance.
 
+## M16 — Review and hardening ✅
+
+Asked by Michele on 25 December 2026: a full reading of the code for bugs and weak points, without changing what the app does. On `main`, to be released as 1.2.1 when Michele asks. See `docs/release-notes/v1.2.1.md`.
+
 ## Later ideas (not scheduled; each needs Michele's approval)
 
 - **Retranslate page**: redo one page from the preview with another model or after a prompt change.
