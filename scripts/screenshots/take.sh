@@ -47,8 +47,6 @@ defaults write $id checkForUpdates -bool false
 defaults write $id ApplePersistenceIgnoreState -bool true
 defaults write -g AppleInterfaceStyle Dark
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
-python3 "$here/demo-ollama.py" > "$out/ollama.log" 2>&1 &
-sleep 2
 
 keys() { osascript -e 'tell application "Mangatranslator" to activate' -e "delay 0.5" -e "tell application \"System Events\" to $1"; }
 place() { osascript -e "tell application \"System Events\" to tell process \"Mangatranslator\"
@@ -63,12 +61,18 @@ open "$app"; sleep 6
 system_profiler SPDisplaysDataType | grep -i resolution
 screencapture -x "$out/screen.png"
 place 20 40 1500 940
-keys 'keystroke return using {command down, shift down}'
+# Ollama is off: the main button offers to start it. The app notices within
+# ten seconds when it is started elsewhere, here by the stand-in.
+sleep 4; shot ollama-off
+python3 "$here/demo-ollama.py" > "$out/ollama.log" 2>&1 &
+sleep 14; shot ready
+/tmp/window click 1400 66   # the main button, now "Translate 3 Books"
 sleep 14; shot main-running
 for _ in $(seq 60); do [ "$(ls "$library" 2>/dev/null | grep -c cbz)" -ge 3 ] && break; sleep 2; done
 sleep 3; shot main-done; ls -la "$library"
 source "$here/edit.sh"
-keys 'keystroke "k" using {command down, option down}'; sleep 2; place 200 120 860 400; shot words
+/tmp/window click 110 903; sleep 2; place 200 120 860 400; shot words   # Tools > Words to Keep
+keys 'keystroke "w" using command down'; sleep 1
 
 # Smoke test: quit, reopen (the list must come back), and translate a book
 # whose pages are rotated.
@@ -97,7 +101,7 @@ swiftc -o /tmp/seed Sources/MangaCore/*.swift "$here/seed/main.swift" \
 echo '{"version": 1, "books": []}' > "$support/list.json"
 defaults write $id samplesFolder "$HOME/Samples"
 defaults write $id targetLanguage fr
-open "$app"; sleep 6; place 20 40 1500 940
+open "$app"; sleep 6; place 20 40 1500 940; sleep 2; shot welcome
 keys 'keystroke "i" using command down'; sleep 2
 keys 'keystroke "g" using {command down, shift down}'; sleep 1
 osascript -e "tell application \"System Events\" to keystroke \"$HOME/reply.md\""; sleep 1
@@ -105,7 +109,31 @@ osascript -e 'tell application "System Events" to key code 36'; sleep 2
 osascript -e 'tell application "System Events" to key code 36'; sleep 12
 shot reply; screencapture -x "$out/reply-screen.png"
 { echo "samples: $(ls "$HOME/Samples" 2>&1)"; } >> "$out/smoke.txt"
+/tmp/window click 110 875; sleep 2; shot external   # Tools > External LLM
+keys 'keystroke "w" using command down'; sleep 1
+/tmp/window click 110 931; sleep 2; shot saved
+keys 'keystroke "w" using command down'; sleep 1
+/tmp/window click 110 959; sleep 3; shot compare
+keys 'keystroke "w" using command down'; sleep 1
+keys 'keystroke "," using command down'; sleep 2; shot settings
+keys 'keystroke "w" using command down'; sleep 1
 defaults write $id targetLanguage it
+# Light appearance, a model that is not installed, a selected book.
+osascript -e 'tell application "Mangatranslator" to quit'; sleep 4
+echo '{"version": 1, "books": []}' > "$support/list.json"
+osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false'
+open "$app"; sleep 6; place 20 40 1500 940; sleep 3; shot light-welcome
+osascript -e 'tell application "Mangatranslator" to quit'; sleep 4
+python3 - "$support" "$books" <<'PY'
+import glob, json, sys
+support, books = sys.argv[1:]
+json.dump({"version": 1, "books": [{"path": p, "scope": {"type": "all"}, "state": "idle"}
+           for p in sorted(glob.glob(books + "/Kenji*.pdf"))]}, open(support + "/list.json", "w"))
+PY
+defaults write $id model other:1b
+open "$app"; sleep 6; place 20 40 1500 940; sleep 3
+/tmp/window click 110 196; sleep 3; shot light-download
+defaults delete $id model
 { echo "books: $(ls "$library")"; for f in "$library"/*.cbz; do unzip -tq "$f"; done; } >> "$out/smoke.txt" 2>&1
 ls "$HOME/Library/Logs/DiagnosticReports" 2>/dev/null | grep -i manga >> "$out/smoke.txt"
 /tmp/window list > "$out/windows.txt"

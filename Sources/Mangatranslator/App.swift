@@ -41,41 +41,35 @@ struct MangatranslatorApp: App {
             CompareView()
                 .environmentObject(model)
                 .environmentObject(compare)
-                .tint(Design.accent)
         }
         .defaultSize(width: 1200, height: 800)
 
         Window("External LLM", id: WindowID.exports) {
             ExportsView()
                 .environmentObject(model)
-                .tint(Design.accent)
         }
         .defaultSize(width: 900, height: 560)
 
         Window("Words to Keep", id: WindowID.keep) {
             KeepListView()
                 .environmentObject(model)
-                .tint(Design.accent)
         }
         .defaultSize(width: 880, height: 560)
 
         Window("Saved Books", id: WindowID.saved) {
             SavedBooksView()
                 .environmentObject(model)
-                .tint(Design.accent)
         }
         .defaultSize(width: 820, height: 420)
 
         Window("Logs", id: WindowID.logs) {
             LogsView()
-                .tint(Design.accent)
         }
         .defaultSize(width: 900, height: 600)
 
         Settings {
             SettingsView()
                 .environmentObject(model)
-                .tint(Design.accent)
         }
     }
 }

@@ -80,6 +80,7 @@ struct CompareView: View {
                 } else {
                     Button("Compare") { compare.run(app: app) }
                         .buttonStyle(.borderedProminent)
+                        .tint(Design.accent)
                         .keyboardShortcut(.defaultAction)
                         .disabled(compare.pdf == nil || compare.modelA.isEmpty || compare.modelB.isEmpty)
                 }

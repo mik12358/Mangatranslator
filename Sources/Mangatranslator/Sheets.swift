@@ -94,6 +94,8 @@ struct ScopeEditor: View {
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
+                .buttonStyle(.borderedProminent)
+                .tint(Design.accent)
             }
         }
         .padding(Design.xl)
@@ -185,6 +187,8 @@ struct ExportSheet: View {
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
+                .buttonStyle(.borderedProminent)
+                .tint(Design.accent)
             }
         }
         .padding(Design.xl)

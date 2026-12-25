@@ -323,6 +323,8 @@ struct BalloonEditor: View {
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
+                .buttonStyle(.borderedProminent)
+                .tint(Design.accent)
                 .disabled(trimmed.isEmpty)
             }
         }

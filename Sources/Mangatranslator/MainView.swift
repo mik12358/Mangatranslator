@@ -48,7 +48,6 @@ struct MainView: View {
             .background(Color(nsColor: .windowBackgroundColor))
         }
         .frame(minWidth: 980, minHeight: 620)
-        .tint(Design.accent)
         .navigationTitle("Mangatranslator")
         .navigationSubtitle(subtitle)
         .toolbar { toolbar }
@@ -168,6 +167,12 @@ struct MainView: View {
         }
     }
 
+    private var mainButton: some View {
+        Button { perform(step) } label: {
+            Label(step.title, systemImage: symbol(step)).labelStyle(.titleAndIcon)
+        }
+    }
+
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .navigation) {
@@ -175,11 +180,13 @@ struct MainView: View {
                 .help("Add PDFs, or folders that contain them (Command-O)")
         }
         ToolbarItem(placement: .primaryAction) {
-            Button { perform(step) } label: {
-                Label(step.title, systemImage: symbol(step)).labelStyle(.titleAndIcon)
+            Group {
+                if step.isAction {
+                    mainButton.buttonStyle(.borderedProminent).tint(Design.accent)
+                } else {
+                    mainButton
+                }
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Design.accent)
             .disabled(!step.isAction || (translatesNow && source == target))
             .help(translatesNow && source == target ? "Choose two different languages first" : step.title)
         }
@@ -259,6 +266,7 @@ struct StatusBar: View {
                 if let progress = model.progress {
                     ProgressView(value: Double(min(progress.pagesDone, progress.pagesPlanned)),
                                  total: Double(max(1, progress.pagesPlanned)))
+                        .tint(Design.accent)
                         .frame(width: 160)
                         .accessibilityLabel("Progress of all the books")
                     Text("\(progress.pagesDone) of \(progress.pagesPlanned) pages")
@@ -360,6 +368,5 @@ struct ActivityList: View {
             .padding(Design.m)
         }
         .frame(width: 520, height: 360)
-        .tint(Design.accent)
     }
 }

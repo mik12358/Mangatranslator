@@ -21,6 +21,10 @@ struct BookSidebar: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
+                SectionTitle(text: model.jobs.count == 1 ? "1 Book" : "\(model.jobs.count) Books")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, Design.l)
+                    .padding(.top, Design.s)
                 list
             }
             footer
@@ -31,10 +35,8 @@ struct BookSidebar: View {
 
     private var list: some View {
         List(selection: $model.selection) {
-            Section(model.jobs.count == 1 ? "1 book" : "\(model.jobs.count) books") {
-                ForEach(model.jobs) { job in
-                    BookRow(job: job).tag(job.id)
-                }
+            ForEach(model.jobs) { job in
+                BookRow(job: job).tag(job.id)
             }
         }
         .listStyle(.sidebar)
@@ -83,7 +85,7 @@ struct BookSidebar: View {
                     help: "Have another AI translate: export the text, then import its reply") {
                 openWindow(id: WindowID.exports)
             }
-            ToolRow(title: "Words to Keep", symbol: "textformat.abc",
+            ToolRow(title: "Words to Keep", symbol: "quote.bubble",
                     help: "Names, honorifics and sounds that are never translated") {
                 openWindow(id: WindowID.keep)
             }
@@ -212,6 +214,7 @@ struct BookRow: View {
                     ProgressView(value: Double(min(progress.bookPagesDone, progress.pages)),
                                  total: Double(max(1, progress.pages)))
                         .controlSize(.small)
+                        .tint(Design.accent)
                 }
             }
             Spacer(minLength: 0)

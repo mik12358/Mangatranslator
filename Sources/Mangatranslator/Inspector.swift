@@ -186,7 +186,7 @@ struct LanguageOptions: View {
     private func row(_ title: String, @ViewBuilder picker: () -> some View) -> some View {
         HStack {
             Text(title).frame(width: 40, alignment: .leading)
-            picker().labelsHidden().frame(maxWidth: .infinity)
+            picker().labelsHidden().buttonSizing(.flexible)
         }
     }
 
@@ -258,7 +258,7 @@ struct OllamaOptions: View {
                 ForEach(choices, id: \.self) { Text($0).tag($0) }
             }
             .labelsHidden()
-            .frame(maxWidth: .infinity)
+            .buttonSizing(.flexible)
             .disabled(model.isRunning)
             .help("The model that translates")
             if model.isPulling, let pull = model.pullProgress {
@@ -307,7 +307,7 @@ struct OllamaOptions: View {
         VStack(alignment: .leading, spacing: Design.xs) {
             HStack {
                 if let fraction = pull.fraction {
-                    ProgressView(value: fraction).accessibilityLabel("Download of the model")
+                    ProgressView(value: fraction).tint(Design.accent).accessibilityLabel("Download of the model")
                     Text("\(Int((fraction * 100).rounded()))%").monospacedDigit()
                 } else {
                     ProgressView().progressViewStyle(.linear)
