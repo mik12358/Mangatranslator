@@ -5,6 +5,8 @@ name: Screenshots
 # can be deleted afterwards. Started by hand only.
 on:
   workflow_dispatch:
+  push:
+    branches: [ui]
 
 permissions:
   contents: write

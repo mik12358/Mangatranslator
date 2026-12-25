@@ -965,3 +965,35 @@ final class RobustnessTests: XCTestCase {
         XCTAssertFalse(OllamaClient.isTransient(CancellationError()))
     }
 }
+
+final class NextStepTests: XCTestCase {
+    private func step(running: Bool = false, books: Int = 3, waiting: Int = 3, selected: Int = 0,
+                      server: NextStep.Server = .ready, installed: Bool = true, downloading: Bool = false) -> NextStep {
+        NextStep.decide(isRunning: running, books: books, waiting: waiting, selected: selected, server: server,
+                        modelInstalled: installed, isDownloading: downloading)
+    }
+
+    func testOrderOfSteps() {
+        XCTAssertEqual(step(running: true, server: .off), .stop)
+        XCTAssertEqual(step(books: 0, waiting: 0, server: .off), .addBooks)
+        XCTAssertEqual(step(server: .off, installed: false), .startOllama)
+        XCTAssertEqual(step(server: .busy), .waitForOllama)
+        XCTAssertEqual(step(installed: false), .downloadModel)
+        XCTAssertEqual(step(installed: false, downloading: true), .waitForDownload)
+        XCTAssertEqual(step(), .translateWaiting(3))
+    }
+
+    func testSelection() {
+        XCTAssertEqual(step(selected: 1), .translateWaiting(3), "one selected book is only being looked at")
+        XCTAssertEqual(step(selected: 2), .translateSelected(2))
+        XCTAssertEqual(step(waiting: 0, selected: 1, server: .off), .nothing, "nothing to do: Ollama is not needed")
+        XCTAssertEqual(step(waiting: 0, selected: 2), .translateSelected(2))
+    }
+
+    func testTitles() {
+        XCTAssertEqual(NextStep.translateWaiting(1).title, "Translate Book")
+        XCTAssertEqual(NextStep.translateWaiting(3).title, "Translate 3 Books")
+        XCTAssertFalse(NextStep.nothing.isAction)
+        XCTAssertTrue(NextStep.startOllama.isAction)
+    }
+}

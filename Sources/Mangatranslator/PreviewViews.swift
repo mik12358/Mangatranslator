@@ -20,47 +20,31 @@ struct PreviewPane: View {
     }
 
     var body: some View {
-        VStack(spacing: 10) {
-            HStack(alignment: .top) {
-                if let book = model.reviewBook {
-                    VStack(alignment: .leading, spacing: 4) {
-                        bookMenu(book)
-                        corrections(book)
+        Group {
+            if let job = model.coverJob {
+                BookCover(job: job)
+            } else if let book = model.reviewBook, let page = model.reviewPage {
+                VStack(spacing: Design.m) {
+                    header(book, page)
+                    HStack(spacing: Design.l) {
+                        InspectablePage(image: original, imageSize: page.imageSize, title: "Original",
+                                        balloons: page.balloons, showAll: showBalloons)
+                        InspectablePage(image: translated, imageSize: page.imageSize, title: "Translated",
+                                        balloons: page.balloons, showAll: showBalloons,
+                                        onSelect: book.editableID == nil || model.isEditing ? nil : { index in
+                                            editing = BalloonEdit(bookID: book.id, pageIndex: model.reviewPageIndex,
+                                                                  balloonIndex: index, balloon: page.balloons[index])
+                                        })
                     }
+                    .frame(maxHeight: .infinity)
+                    .task(id: page.id) { await load(page, from: book.pdf) }
+                    PageStrip(book: book)
                 }
-                Spacer()
-                SystemGauges()
-            }
-            if let book = model.reviewBook, let page = model.reviewPage {
-                navigation(book, page)
-                HStack(spacing: 12) {
-                    InspectablePage(image: original, imageSize: page.imageSize, title: "Original",
-                                    balloons: page.balloons, showAll: showBalloons)
-                    InspectablePage(image: translated, imageSize: page.imageSize, title: "Translated",
-                                    balloons: page.balloons, showAll: showBalloons,
-                                    onSelect: book.editableID == nil || model.isEditing ? nil : { index in
-                                        editing = BalloonEdit(bookID: book.id, pageIndex: model.reviewPageIndex,
-                                                              balloonIndex: index, balloon: page.balloons[index])
-                                    })
-                }
-                .task(id: page.id) { await load(page, from: book.pdf) }
-                PageStrip(book: book)
-                Text("Point at a balloon to see the text that was read and its translation"
-                     + (book.editableID == nil ? "" : "; click it in the translated page to correct it")
-                     + ". Use ← and → to move between pages.")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
+                .padding(Design.l)
             } else {
-                Spacer()
-                Text("Translated pages appear here, next to the original. You can browse them while "
-                     + "the translation runs and afterwards.")
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: 380)
-                Spacer()
+                Color.clear
             }
         }
-        .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .underPageBackgroundColor))
         .focusable()
@@ -83,27 +67,69 @@ struct PreviewPane: View {
         }
     }
 
+    // MARK: - Header
+
+    private func header(_ book: AppModel.ReviewBook, _ page: AppModel.ReviewPage) -> some View {
+        HStack(spacing: Design.m) {
+            VStack(alignment: .leading, spacing: Design.xxs) {
+                if model.reviewBooks.count > 1 {
+                    bookMenu(book)
+                } else {
+                    Text(book.title).font(.headline).lineLimit(1).truncationMode(.middle)
+                }
+                corrections(book)
+            }
+            Spacer(minLength: Design.s)
+            if model.isRunning && !model.followProgress {
+                Button("Go to Current Page") { model.followRun() }
+                    .help("Follow the translation page by page again")
+            }
+            HStack(spacing: Design.s) {
+                Button { model.stepPage(-1) } label: { Image(systemName: "chevron.left") }
+                    .disabled(model.reviewPageIndex <= 0)
+                    .help("Previous page (←)")
+                    .accessibilityLabel("Previous page")
+                Text("Page \(page.pageNumber)  (\(model.reviewPageIndex + 1) of \(book.pages.count))")
+                    .monospacedDigit()
+                    .fixedSize()
+                    .help("\(page.balloons.count) balloons, " + String(format: "%.1f s", page.seconds)
+                          + ". \(book.scopeLabel), \(book.model)")
+                Button { model.stepPage(1) } label: { Image(systemName: "chevron.right") }
+                    .disabled(model.reviewPageIndex >= book.pages.count - 1)
+                    .help("Next page (→)")
+                    .accessibilityLabel("Next page")
+            }
+            Toggle(isOn: $showBalloons) { Label("Balloons", systemImage: "bubble.left.and.text.bubble.right") }
+                .toggleStyle(.button)
+                .help("Outline every balloon. Blue: translated. Purple: sounds left as they are. "
+                      + "Orange: not translated.")
+        }
+    }
+
     @ViewBuilder
     private func corrections(_ book: AppModel.ReviewBook) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Design.xs) {
             if model.isEditing {
-                ProgressView().controlSize(.small)
+                ProgressView().controlSize(.mini)
                 Text("Lettering the correction…")
             } else if book.editableID == nil {
-                Text("Corrections are possible once the book has finished.")
-                    .foregroundStyle(.secondary)
-            } else if book.saved {
-                Label("Saved for corrections", systemImage: "checkmark.circle")
-                    .foregroundStyle(.secondary)
-                    .help("This book can be opened again from Translate › Saved Books after quitting.")
+                Text("Point at a balloon to read both texts")
             } else {
-                Button("Save for Later Corrections") { model.saveForCorrections(book.id) }
-                    .help("Keep this book's pages after quitting, to correct it in a later session "
-                          + "(Translate › Saved Books). Otherwise corrections are possible until the app quits.")
+                Text("Click a translated balloon to correct it")
+                if book.saved {
+                    Label("Saved", systemImage: "bookmark.fill")
+                        .help("This book can be opened again after quitting, from Saved Books.")
+                } else {
+                    Button("Save for Later") { model.saveForCorrections(book.id) }
+                        .buttonStyle(LinkButtonStyle())
+                        .help("Keep this book's pages after quitting, to correct it in a later session "
+                              + "(Saved Books). Otherwise corrections are possible until the app quits.")
+                }
             }
         }
         .font(.caption)
-        .controlSize(.small)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
     }
 
     private func bookMenu(_ book: AppModel.ReviewBook) -> some View {
@@ -114,40 +140,12 @@ struct PreviewPane: View {
                 }
             }
         } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(book.title).lineLimit(1)
-                Text("\(book.scopeLabel) · \(book.model)").font(.caption).foregroundStyle(.secondary)
-            }
+            Text(book.title).font(.headline)
         }
         .menuStyle(.borderlessButton)
-        .frame(maxWidth: 360, alignment: .leading)
+        .frame(maxWidth: 320, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
         .help("Choose a translated book to review")
-    }
-
-    private func navigation(_ book: AppModel.ReviewBook, _ page: AppModel.ReviewPage) -> some View {
-        HStack {
-            Button { model.stepPage(-1) } label: { Image(systemName: "chevron.left") }
-                .disabled(model.reviewPageIndex <= 0)
-                .help("Previous page")
-            Text("Page \(page.pageNumber) (\(model.reviewPageIndex + 1) of \(book.pages.count))")
-                .monospacedDigit()
-            Button { model.stepPage(1) } label: { Image(systemName: "chevron.right") }
-                .disabled(model.reviewPageIndex >= book.pages.count - 1)
-                .help("Next page")
-            Text("· \(page.balloons.count) balloons · " + String(format: "%.1f s", page.seconds))
-                .foregroundStyle(.secondary)
-            Spacer()
-            if model.isRunning {
-                Toggle("Follow progress", isOn: $model.followProgress)
-                    .toggleStyle(.checkbox)
-                    .onChange(of: model.followProgress) { _, follow in
-                        if follow { model.showPage(Int.max) }
-                    }
-            }
-            Toggle("Show balloons", isOn: $showBalloons)
-                .toggleStyle(.checkbox)
-        }
-        .font(.callout)
     }
 
     /// The translated page from its JPEG; the original rendered again from
@@ -190,7 +188,7 @@ struct PageStrip: View {
                             }
                             .frame(height: 70)
                             .overlay(
-                                Rectangle().stroke(index == model.reviewPageIndex ? Color.accentColor : .clear,
+                                Rectangle().stroke(index == model.reviewPageIndex ? Design.accent : .clear,
                                                    lineWidth: 2)
                             )
                             Text("\(page.pageNumber)").font(.caption2).foregroundStyle(.secondary)
@@ -244,7 +242,7 @@ struct InspectablePage: View {
                     let scaleY = geometry.size.height / max(1, imageSize.height)
                     ForEach(Array(balloons.enumerated()), id: \.element.id) { index, balloon in
                         Rectangle()
-                            .fill(Color.accentColor.opacity(hovered == balloon.id ? 0.12 : 0.001))
+                            .fill(Color.blue.opacity(hovered == balloon.id ? 0.12 : 0.001))
                             .overlay(
                                 Rectangle().stroke(color(balloon.kind),
                                                    lineWidth: hovered == balloon.id || showAll ? 2 : 0)
@@ -268,7 +266,7 @@ struct InspectablePage: View {
 
     private func color(_ kind: BalloonInfo.Kind) -> Color {
         switch kind {
-        case .translated: return .accentColor
+        case .translated: return .blue
         case .sound: return .purple
         case .untranslated: return .orange
         }
@@ -328,54 +326,54 @@ struct BalloonEditor: View {
                 .disabled(trimmed.isEmpty)
             }
         }
-        .padding()
+        .padding(Design.xl)
         .frame(width: 480)
         .onAppear { text = edit.balloon.translation }
     }
 }
 
-/// Speedometer-style gauges for memory, CPU and GPU.
-struct SystemGauges: View {
-    @StateObject private var monitor = SystemMonitor()
+/// The cover of a book that has no translated pages to show.
+struct BookCover: View {
+    @EnvironmentObject private var model: AppModel
+    let job: AppModel.Job
+    @State private var image: CGImage?
 
     var body: some View {
-        HStack(spacing: 12) {
-            gauge("RAM", value: monitor.memoryFraction,
-                  detail: "Memory used: \(gb(monitor.memoryUsed)) of \(gb(monitor.memoryTotal)). "
-                    + "Free: \(gb(monitor.memoryFree)).")
-            VStack(alignment: .leading, spacing: 1) {
-                Text("\(gb(monitor.memoryUsed)) used").monospacedDigit()
-                Text("\(gb(monitor.memoryFree)) free").monospacedDigit().foregroundStyle(.secondary)
+        VStack(spacing: Design.m) {
+            if let image {
+                Image(decorative: image, scale: 1)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: Design.xs))
+                    .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
+                    .layoutPriority(-1)
+            } else {
+                ProgressView().frame(maxHeight: .infinity)
             }
-            .font(.caption)
-            gauge("CPU", value: monitor.cpu, detail: "Processor use, all cores together.")
-            gauge("GPU", value: monitor.gpu, detail: "Graphics processor use (Ollama runs the model here).")
+            Text(job.title).font(.headline).lineLimit(1).truncationMode(.middle)
+            Text(note).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            if model.isRunning && !model.followProgress {
+                Button("Go to Current Page") { model.followRun() }
+            }
         }
-        .task {
-            while !Task.isCancelled {
-                monitor.sample()
-                try? await Task.sleep(for: .seconds(2))
-            }
+        .padding(Design.xl)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task(id: job.url) {
+            image = nil
+            let cover = await Covers.render(job.url, longSide: 1400)
+            if !Task.isCancelled { image = cover }
         }
     }
 
-    private func gauge(_ title: String, value: Double?, detail: String) -> some View {
-        VStack(spacing: 2) {
-            Gauge(value: value ?? 0, in: 0...1) {
-                Text(title)
-            } currentValueLabel: {
-                Text(value.map { "\(Int(($0 * 100).rounded()))" } ?? "–").monospacedDigit()
-            }
-            .gaugeStyle(.accessoryCircular)
-            .tint(Gradient(colors: [.green, .yellow, .orange, .red]))
-            .scaleEffect(0.85)
-            .frame(width: 50, height: 50)
-            Text(title).font(.caption2).foregroundStyle(.secondary)
+    private var note: String {
+        switch job.status {
+        case .running: return "The first translated page will appear here in a moment."
+        case .done, .skipped: return "Translated earlier. Only books translated in this session, or kept in "
+            + "Saved Books, can be reviewed here."
+        case .exported: return "Exported. When the external LLM has replied, drop its file here."
+        case .failed, .cancelled, .idle, .queued:
+            return "\(job.pageCount) pages. The translated pages will appear here, next to the originals."
         }
-        .help(detail)
-    }
-
-    private func gb(_ bytes: UInt64) -> String {
-        String(format: "%.1f GB", Double(bytes) / 1_073_741_824)
     }
 }

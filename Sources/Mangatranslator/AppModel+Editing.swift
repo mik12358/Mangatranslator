@@ -27,7 +27,7 @@ extension AppModel {
                 reviewBooks[other].saved = true
             }
             refreshSavedBooks()
-            log.add(.info, "Saved “\(book.title)” for corrections: open it again later from Translate › Saved Books.")
+            log.add(.info, "Saved “\(book.title)” for corrections: open it again later from Tools › Saved Books.")
         } catch {
             log.add(.error, "“\(book.title)” could not be saved: \(error.localizedDescription)")
         }
@@ -51,7 +51,6 @@ extension AppModel {
     /// Opens a saved book in the preview, to browse and correct it.
     func openSaved(_ editableID: String) {
         if let open = reviewBooks.first(where: { $0.editableID == editableID }) {
-            followProgress = false
             showReview(of: open.id)
             return
         }
@@ -81,9 +80,7 @@ extension AppModel {
             review.saved = true
             reviewBooks.append(review)
             trimReviews()
-            followProgress = false
-            reviewBookID = review.id
-            reviewPageIndex = 0
+            showReview(of: review.id)
             log.add(.info, "Opened “\(book.title)” (\(pages.count) pages): click a balloon in the translated page to correct it.")
         }
     }

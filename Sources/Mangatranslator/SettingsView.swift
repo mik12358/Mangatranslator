@@ -75,12 +75,9 @@ struct SettingsView: View {
                         .truncationMode(.middle)
                         .foregroundStyle(.secondary)
                     Button("Choose…") {
-                        let panel = NSOpenPanel()
-                        panel.canChooseFiles = false
-                        panel.canChooseDirectories = true
-                        panel.canCreateDirectories = true
-                        panel.message = "Folder for samples and page ranges (keep it outside the Komga library)"
-                        if panel.runModal() == .OK, let url = panel.url { samplesFolder = url.path }
+                        if let url = chooseFolder("Folder for samples and page ranges (keep it outside the Komga library)") {
+                            samplesFolder = url.path
+                        }
                     }
                     if !samplesFolder.isEmpty {
                         Button("Reset") { samplesFolder = "" }

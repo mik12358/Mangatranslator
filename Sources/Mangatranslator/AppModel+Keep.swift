@@ -100,7 +100,7 @@ extension AppModel {
         let added = keepList.merge(found)
         let kept = found.filter(\.keep).count
         log.add(.info, "Found \(found.count) words (\(kept) suggested to keep), \(added) new in the list. "
-                + "Check them in Translate › Words to Keep; your own choices were not changed.")
+                + "Check them in Tools › Words to Keep; your own choices were not changed.")
     }
 
     private func classify(_ terms: [KeepTerm], settings: PipelineSettings) async throws -> [KeepTerm] {

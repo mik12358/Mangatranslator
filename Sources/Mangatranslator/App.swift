@@ -33,41 +33,49 @@ struct MangatranslatorApp: App {
                 .environmentObject(compare)
                 .environmentObject(updates)
         }
+        .defaultSize(width: 1280, height: 820)
+        .windowToolbarStyle(.unified)
         .commands { AppCommands(model: model, updates: updates) }
 
         Window("Compare Models", id: WindowID.compare) {
             CompareView()
                 .environmentObject(model)
                 .environmentObject(compare)
+                .tint(Design.accent)
         }
         .defaultSize(width: 1200, height: 800)
 
-        Window("Exports", id: WindowID.exports) {
+        Window("External LLM", id: WindowID.exports) {
             ExportsView()
                 .environmentObject(model)
+                .tint(Design.accent)
         }
-        .defaultSize(width: 900, height: 520)
+        .defaultSize(width: 900, height: 560)
 
         Window("Words to Keep", id: WindowID.keep) {
             KeepListView()
                 .environmentObject(model)
+                .tint(Design.accent)
         }
         .defaultSize(width: 880, height: 560)
 
         Window("Saved Books", id: WindowID.saved) {
             SavedBooksView()
                 .environmentObject(model)
+                .tint(Design.accent)
         }
         .defaultSize(width: 820, height: 420)
 
         Window("Logs", id: WindowID.logs) {
             LogsView()
+                .tint(Design.accent)
         }
         .defaultSize(width: 900, height: 600)
 
         Settings {
             SettingsView()
                 .environmentObject(model)
+                .tint(Design.accent)
         }
     }
 }
@@ -85,7 +93,7 @@ struct AppCommands: Commands {
         CommandGroup(after: .newItem) {
             Button("Add PDFs or Folders…") { MainView.choose(into: model) }
                 .keyboardShortcut("o")
-            Button("Import Translation…") { chooseReplies(model: model) }
+            Button("Import Reply of an External LLM…") { chooseReplies(model: model) }
                 .keyboardShortcut("i")
                 .disabled(model.isRunning)
         }
@@ -100,13 +108,13 @@ struct AppCommands: Commands {
                 .keyboardShortcut(".", modifiers: [.command])
                 .disabled(!model.isRunning)
             Divider()
-            Button("Exports") { openWindow(id: WindowID.exports) }
+            Button("External LLM") { openWindow(id: WindowID.exports) }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
             Button("Words to Keep") { openWindow(id: WindowID.keep) }
                 .keyboardShortcut("k", modifiers: [.command, .option])
             Button("Saved Books") { openWindow(id: WindowID.saved) }
                 .keyboardShortcut("o", modifiers: [.command, .option])
-            Button("Compare Models…") { openWindow(id: WindowID.compare) }
+            Button("Compare Models") { openWindow(id: WindowID.compare) }
                 .keyboardShortcut("k", modifiers: [.command, .shift])
             Button("Show Logs") { openWindow(id: WindowID.logs) }
                 .keyboardShortcut("l", modifiers: [.command, .shift])

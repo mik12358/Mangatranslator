@@ -7,6 +7,12 @@ struct ExportsView: View {
     @EnvironmentObject private var model: AppModel
     @State private var selection = Set<String>()
     @State private var confirmDelete = false
+    @State private var exportRequest: ExportSheet.Request?
+
+    /// What Export Books would export: the books selected in the main window, or all.
+    private var books: Set<AppModel.Job.ID> {
+        model.selection.isEmpty ? Set(model.jobs.map(\.id)) : model.selection
+    }
 
     private var selected: [AppModel.ExportSummary] {
         model.exports.filter { selection.contains($0.id) }
@@ -14,11 +20,29 @@ struct ExportsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: Design.m) {
+                step(1, "Export", "The text of the balloons becomes a Markdown file. The images stay on this Mac.") {
+                    Button(model.selection.isEmpty ? "Export All Books…"
+                           : books.count == 1 ? "Export Selected Book…" : "Export \(books.count) Selected Books…") {
+                        exportRequest = .init(ids: books)
+                    }
+                    .disabled(model.isRunning || books.isEmpty)
+                }
+                step(2, "Translate elsewhere", "Give the file to any AI, online or not. It answers with a Markdown file.") {
+                    EmptyView()
+                }
+                step(3, "Import the reply", "The app letters the pages. Dropping the file on the main window works too.") {
+                    Button("Import Reply…") { chooseReplies(model: model) }
+                        .disabled(model.isRunning || model.exports.isEmpty)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(Design.l)
             if model.exports.isEmpty {
-                ContentUnavailableView("No Exports",
-                                       systemImage: "doc.text",
-                                       description: Text("Books exported for an external LLM appear here, "
-                                                         + "until you delete them."))
+                ContentUnavailableView("Nothing Exported Yet",
+                                       systemImage: "arrow.left.arrow.right.square",
+                                       description: Text("Exported books stay here until you delete them, so a reply "
+                                                         + "can be imported days later."))
             } else {
                 Table(model.exports, selection: $selection) {
                     TableColumn("Book") { summary in
@@ -53,7 +77,7 @@ struct ExportsView: View {
                         Button("Show Files") { model.showFiles(of: summary) }
                         Button("Import Reply…") { chooseReply(forExport: summary, model: model) }
                             .disabled(model.isRunning || !summary.pdfExists)
-                        Button("Add to List") { model.addToList(summary) }
+                        Button("Add to Book List") { model.addToList(summary) }
                             .disabled(!summary.pdfExists)
                         Divider()
                     }
@@ -69,16 +93,15 @@ struct ExportsView: View {
                 Text("\(model.exports.count) export\(model.exports.count == 1 ? "" : "s")")
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button("Import Replies…") { chooseReplies(model: model) }
-                    .disabled(model.isRunning || model.exports.isEmpty)
-                Button("Add to List") { selected.forEach(model.addToList) }
+                Button("Add to Book List") { selected.forEach(model.addToList) }
                     .disabled(selected.isEmpty || selected.contains { !$0.pdfExists })
                 Button("Delete…", role: .destructive) { confirmDelete = true }
                     .disabled(selection.isEmpty)
             }
-            .padding(10)
+            .padding(Design.m)
         }
-        .frame(minWidth: 700, minHeight: 300)
+        .frame(minWidth: 760, minHeight: 420)
+        .sheet(item: $exportRequest) { ExportSheet(request: $0) }
         .onAppear { model.refreshExports() }
         .confirmationDialog(deleteTitle, isPresented: $confirmDelete) {
             Button("Delete", role: .destructive) {
@@ -88,6 +111,19 @@ struct ExportsView: View {
         } message: {
             Text("The lines already received are deleted too, and replies for these books can no longer be imported. "
                  + "The Markdown files given to the LLM stay where they are.")
+        }
+    }
+
+    private func step(_ number: Int, _ title: String, _ text: String,
+                      @ViewBuilder button: @escaping () -> some View) -> some View {
+        Card(padding: Design.m) {
+            VStack(alignment: .leading, spacing: Design.s) {
+                Label(title, systemImage: "\(number).circle.fill").font(.headline)
+                Caption(text)
+                Spacer(minLength: 0)
+                button()
+            }
+            .frame(maxHeight: .infinity, alignment: .top)
         }
     }
 

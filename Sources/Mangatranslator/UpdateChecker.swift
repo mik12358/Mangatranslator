@@ -132,8 +132,9 @@ struct UpdateBanner: View {
                     .accessibilityLabel("Hide for now")
             }
             .controlSize(.small)
-            .padding(8)
-            .background(.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+            .padding(Design.s)
+            .background(Design.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: Design.corner))
+            .padding([.horizontal, .top], Design.m)
         }
     }
 }

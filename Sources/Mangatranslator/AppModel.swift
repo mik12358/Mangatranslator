@@ -374,9 +374,13 @@ final class AppModel: ObservableObject {
             runningModels = []
             return
         }
+        if ollamaState == .unavailable { ollamaMessage = nil }
+        let installed = (try? await client.installedModels()) ?? installedModels
+        let running = (try? await client.runningModels()) ?? []
+        // Together, so that the main button never offers to download a model that is there.
+        installedModels = installed
+        runningModels = running
         ollamaState = .ready(version: version)
-        installedModels = (try? await client.installedModels()) ?? installedModels
-        runningModels = (try? await client.runningModels()) ?? []
     }
 
     /// Two servers can listen on the same port, one on 127.0.0.1 and one on
@@ -521,6 +525,9 @@ final class AppModel: ObservableObject {
         reviewBookID = id
         reviewPageIndex = 0
         followProgress = false
+        // Keep the list in step, so that no other book's cover hides the review.
+        let inList: Set<Job.ID> = jobs.contains { $0.id == id } ? [id] : []
+        if selection != inList { selection = inList }
     }
 
     func showPage(_ index: Int) {
@@ -764,8 +771,8 @@ final class AppModel: ObservableObject {
         }
         if !unmatched.isEmpty {
             log.add(.warning, unmatched.map { "“\($0.lastPathComponent)”" }.joined(separator: ", ")
-                    + ": could not tell which book this reply belongs to. Use Import… on the book's row, "
-                    + "or in the Exports window (Translate › Exports).")
+                    + ": could not tell which book this reply belongs to. Select the book and use Import Reply…, "
+                    + "or do it in Tools › External LLM.")
         }
         if manifests.isEmpty && !files.isEmpty {
             log.add(.error, "No book has been exported on this Mac, so there is nothing to import the reply into.")
@@ -813,7 +820,7 @@ final class AppModel: ObservableObject {
 
     // MARK: - Exports
 
-    /// An export kept on this Mac, for the Exports window.
+    /// An export kept on this Mac, for the External LLM window.
     struct ExportSummary: Identifiable, Equatable {
         var id: String { bookKey }
         let bookKey: String
@@ -893,6 +900,7 @@ final class AppModel: ObservableObject {
     private func startRun() {
         guard !isRunning, jobs.contains(where: { $0.status == .queued }) else { return }
         isRunning = true
+        followProgress = true
         let settings = self.settings
         runTask = Task { [weak self] in
             await self?.run(settings)

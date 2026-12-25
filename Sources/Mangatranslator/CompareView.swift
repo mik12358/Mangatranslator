@@ -32,7 +32,7 @@ struct CompareView: View {
                 Spacer()
             }
         }
-        .padding()
+        .padding(Design.l)
         .frame(minWidth: 900, minHeight: 600)
         .onAppear {
             if compare.modelA.isEmpty { compare.modelA = defaultModel }
@@ -79,6 +79,7 @@ struct CompareView: View {
                     Button("Stop") { compare.stop() }
                 } else {
                     Button("Compare") { compare.run(app: app) }
+                        .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                         .disabled(compare.pdf == nil || compare.modelA.isEmpty || compare.modelB.isEmpty)
                 }
@@ -117,7 +118,7 @@ struct CompareView: View {
             Table(rows) {
                 TableColumn("#") { row in Text("\(row.number)") }
                     .width(30)
-                TableColumn("English") { row in Text(row.source).textSelection(.enabled) }
+                TableColumn("Original") { row in Text(row.source).textSelection(.enabled) }
                 TableColumn(compare.resultA?.model ?? compare.modelA) { row in
                     Text(row.a).textSelection(.enabled)
                 }

@@ -43,7 +43,7 @@ struct KeepListView: View {
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 200)
             }
-            .padding(10)
+            .padding(Design.m)
 
             Table(rows, selection: $selection) {
                 TableColumn("Keep") { term in
@@ -110,8 +110,8 @@ struct KeepListView: View {
                 }
                 .disabled(selection.isEmpty)
             }
-            .padding(.horizontal, 10)
-            .padding(.top, 10)
+            .padding(.horizontal, Design.m)
+            .padding(.top, Design.m)
             HStack(alignment: .firstTextBaseline) {
                 Text("A balloon made only of a listed word follows its switch. Kept names and honorifics are "
                      + "also left as they are inside sentences. The list is used for every book.")
@@ -127,7 +127,7 @@ struct KeepListView: View {
                 Button("Find in All Books") { model.findKeepWords(in: Set(model.jobs.map(\.id))) }
                     .disabled(model.isRunning || model.jobs.isEmpty)
             }
-            .padding(10)
+            .padding(Design.m)
         }
         .frame(minWidth: 760, minHeight: 360)
     }
@@ -155,9 +155,9 @@ struct SavedBooksView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if model.savedBooks.isEmpty {
-                ContentUnavailableView("No Saved Books", systemImage: "square.and.pencil",
-                                       description: Text("After a book has been translated, click “Save for Later "
-                                                         + "Corrections” in the preview to correct it in a later session."))
+                ContentUnavailableView("No Saved Books", systemImage: "bookmark",
+                                       description: Text("After a book has been translated, click “Save for Later” "
+                                                         + "above its pages to correct it in a later session."))
             } else {
                 Table(model.savedBooks, selection: $selection) {
                     TableColumn("Book") { book in
@@ -204,7 +204,7 @@ struct SavedBooksView: View {
                 Button("Delete…", role: .destructive) { confirmDelete = true }
                     .disabled(selection.isEmpty)
             }
-            .padding(10)
+            .padding(Design.m)
         }
         .frame(minWidth: 640, minHeight: 260)
         .onAppear { model.refreshSavedBooks() }
