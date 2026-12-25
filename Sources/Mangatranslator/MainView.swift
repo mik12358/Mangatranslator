@@ -38,7 +38,7 @@ struct MainView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     if inspectorVisible && !showsWelcome {
                         Divider()
-                        Inspector(scopeRequest: $scopeRequest, exportRequest: $exportRequest)
+                        Inspector(scopeRequest: $scopeRequest)
                             .frame(width: Design.inspectorWidth)
                     }
                 }
@@ -98,7 +98,9 @@ struct MainView: View {
             // list of loaded models current.
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(10))
-                if model.ollamaStateIsReady || model.ollamaState == .unavailable { await model.refreshStatus() }
+                if model.ollamaStateIsReady || model.ollamaState == .unavailable {
+                    await model.refreshStatus(polling: true)
+                }
             }
         }
         .task {
@@ -219,6 +221,13 @@ extension AppModel.Job {
         case .idle, .cancelled, .failed: return true
         default: return false
         }
+    }
+}
+
+extension AppModel.Job {
+    var isExporting: Bool {
+        if case .export = task { return true }
+        return false
     }
 }
 

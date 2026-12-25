@@ -370,6 +370,7 @@ struct BookCover: View {
 
     private var note: String {
         switch job.status {
+        case .running where job.isExporting: return "Reading the text for the external LLM."
         case .running: return "The first translated page will appear here in a moment."
         case .done, .skipped: return "Translated earlier. Only books translated in this session, or kept in "
             + "Saved Books, can be reviewed here."

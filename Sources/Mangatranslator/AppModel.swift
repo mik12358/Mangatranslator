@@ -364,11 +364,15 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func refreshStatus() async {
+    /// The periodic check (`polling`) never overwrites a start or stop that
+    /// began while it was waiting for an answer.
+    func refreshStatus(polling: Bool = false) async {
         let url = settings.ollamaURL
         ollamaAddress = "\(url.host ?? "?"):\(url.port ?? 11434)"
         await checkForDuplicateServers(url)
-        guard let version = try? await client.version() else {
+        let version = try? await client.version()
+        if polling && isChangingOllama { return }
+        guard let version else {
             ollamaState = .unavailable
             installedModels = []
             runningModels = []
@@ -377,10 +381,15 @@ final class AppModel: ObservableObject {
         if ollamaState == .unavailable { ollamaMessage = nil }
         let installed = (try? await client.installedModels()) ?? installedModels
         let running = (try? await client.runningModels()) ?? []
+        if polling && isChangingOllama { return }
         // Together, so that the main button never offers to download a model that is there.
         installedModels = installed
         runningModels = running
         ollamaState = .ready(version: version)
+    }
+
+    private var isChangingOllama: Bool {
+        ollamaState == .starting || ollamaState == .stopping
     }
 
     /// Two servers can listen on the same port, one on 127.0.0.1 and one on

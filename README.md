@@ -18,12 +18,13 @@ The app is free. If it lets you read a series that was never translated, a coffe
 
 *Strip drawn for this page. The name "Kenji", the honorific "-san" and the sigh "HUF…" stay as they are, as they would in a published translation.*
 
-![The app translating a book: progress on the left, the original and the translated page side by side on the right](docs/images/app-translating.webp)
+![The app translating a book: the books and the tools on the left, the original and the translated page side by side, the options on the right](docs/images/app-translating.webp)
 
 *The app at work on a demo volume drawn for this project, with its prepared translation.*
 
 ## What you get
 
+- **One window, one button.** Drop your books, and the main button always shows the next step: start Ollama, download the model, translate, stop. Everything else is in plain sight, never in the way.
 - **The whole page, not just the text.** Apple Vision reads each line, the lines are grouped into balloons, the original lettering is covered with the balloon's own colour and the translation is lettered in its place, at the largest size that fits.
 - **A real translator, on your Mac.** The translation comes from an AI model running in [Ollama](https://ollama.com) on your Mac, one page at a time, with the previous page as context. It is told to keep names, honorifics and forms of address consistent, and to leave grunts and sighs alone.
 - **Ready for Komga.** Each book becomes `Title [ITA].cbz` with a `ComicInfo.xml` that tells Komga the language and the reading direction. Write it straight into your library folder, even a network share. PDF output is there too.
@@ -36,7 +37,7 @@ The app is free. If it lets you read a series that was never translated, a coffe
 
 ## Get started
 
-1. **Install [Ollama](https://ollama.com)** and open it. The app downloads its default model (`gemma4:12b-it-qat`, about 7 GB) with a progress bar when you click **Download**.
+1. **Install [Ollama](https://ollama.com)** and open it. The app downloads its default model (`gemma4:12b-it-qat`, about 7 GB) with a progress bar when you click **Download Model**.
 2. **Download** `Mangatranslator-<version>.zip` from [Releases](https://github.com/mik12358/Mangatranslator/releases/latest), unzip it and move the app to Applications. It needs **macOS 27** or later on Apple silicon. It is free, signed ad hoc and not notarised: open it once, then click **Open Anyway** in System Settings › Privacy & Security.
 3. **Drop your PDFs** on the window, choose your Komga folder, click **Start Ollama** and then **Translate**. Scan the library in Komga and start reading.
 

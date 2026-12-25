@@ -1,4 +1,4 @@
-# Project state (23 December 2026)
+# Project state (25 December 2026)
 
 The project was written in a Claude chat that had no Swift compiler. CI is green: the app builds, and the core tests pass on Linux and on macOS. Milestones M1–M4 of `docs/ROADMAP.md` are implemented. Pre-release `v0.0.1-beta.1` was published. Michele's first try found two Ollama servers on his Mac, which was fixed on his Mac and made visible in the app. M5 (languages, app icon) followed in `v0.0.1-beta.2`. Michele translated a real book with beta.2 and found it working. Release **0.0.1** then added three things: sounds left as they are, browsing the translated pages, and download progress and system gauges. See `docs/ROADMAP.md`. Release **0.0.2** then added M7:
 - translation with an external LLM: Markdown export, reply import, missing balloons recovered with the local model;
@@ -27,7 +27,9 @@ Release **1.1.0** adds the **update check**. `UpdateCheck` and `AppVersion` in t
 
 Release **1.1.1** is **hardening**, without new features. Replies are applied with the languages and page scope of their export; balloon IDs do not depend on the order of Vision's lines; books are replaced with `rename()` and PDFs checked first; damaged JSON files are set aside ("… (damaged).json"); one retry for temporary Ollama errors; addresses without `http://`; clear message for locked PDFs; a slow page in the preview no longer replaces the current one.
 
-**Tried on a GitHub macOS runner** (23 December 2026, `scripts/screenshots`): translation, hand correction and rewritten CBZ, list restored after quitting, rotated pages, import of a sample's reply.
+Release **1.2.0** is the **new interface** (M15), without changes to the translation. `MainView` holds the window, the main button and the status line; `Sidebar` the books and the Tools; `Inspector` the options; `WelcomeView` the first screen; `Design` the shared spacing, colours, covers and small views; `Sheets` the page and export sheets. `AppModel.coverJob` decides between a book's cover and its translated pages. The app now also checks every ten seconds whether Ollama was started elsewhere. SwiftUI's `.tint` is set only on filled buttons and progress bars: on macOS 27, setting it on a window turns every button's text red.
+
+**Tried on a GitHub macOS runner** (25 December 2026, `scripts/screenshots`): translation, stop and resume, hand correction and rewritten CBZ, a book saved and opened again after quitting, list restored after quitting, rotated pages, export, import of a sample's reply, every window in dark or light appearance.
 
 **Tried on a real Mac by Michele:** everything up to 0.0.6 works (22 December 2026). What came later is checked only by CI.
 
@@ -79,9 +81,8 @@ Release **1.1.1** is **hardening**, without new features. Replies are applied wi
 On Michele's Mac:
 
 1. **Komga** must open a CBZ rewritten after a hand correction.
-2. **Saved Books** (0.0.7): a book saved for later corrections must open again after quitting.
-3. **Words to Keep** (0.0.7): Find in Selected Books with a real model.
-4. **Update check** (1.1.0): with an older version installed, the notice must appear and open the right page.
+2. **Words to Keep** (0.0.7): Find in Selected Books with a real model.
+3. **Update check** (1.1.0): with an older version installed, the notice must appear and open the right page.
 
 ## Next steps
 

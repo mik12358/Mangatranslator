@@ -251,6 +251,17 @@ Asked by Michele on 23 December 2026. Released in 1.1.0.
 
 Asked by Michele on 23 December 2026. Released in 1.1.1. A review of the whole code without changing what the app does (see `HANDOFF.md` for the list), and real screenshots for the website, taken on a GitHub runner.
 
+## M15 — New interface ✅
+
+Asked by Michele on 25 December 2026, in the style of SELPHY CP1500 Print and as simple as possible. Released in 1.2.0. Nothing was removed.
+
+1. **Main window:** books with covers on the left, pages in the middle, options in a column that can be hidden, one status line at the bottom.
+2. **One main button** with the next step (`NextStep` in the core, with tests): add books, start Ollama, download the model, translate, stop.
+3. **Tools always in sight** below the books, with their full names, as Michele asked instead of a "⋯" menu: External LLM, Words to Keep, Saved Books, Compare Models.
+4. **First screen** while the list is empty: where to drop the books, languages, folder, Ollama.
+5. **External LLM window** in three steps: export, translate elsewhere, import the reply.
+6. **Style:** the spacing, cards and status line of the Selphy app, the red of the icon only for the main action and the progress, light and dark appearance.
+
 ## Later ideas (not scheduled; each needs Michele's approval)
 
 - **Retranslate page**: redo one page from the preview with another model or after a prompt change.

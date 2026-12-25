@@ -6,13 +6,14 @@ import SwiftUI
 struct Inspector: View {
     @EnvironmentObject private var model: AppModel
     @Binding var scopeRequest: ScopeEditor.Request?
-    @Binding var exportRequest: ExportSheet.Request?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Design.l) {
-                BookOptions(scopeRequest: $scopeRequest, exportRequest: $exportRequest)
-                Divider()
+                if !model.jobs.isEmpty {
+                    BookOptions(scopeRequest: $scopeRequest)
+                    Divider()
+                }
                 InspectorSection(title: "Languages") { LanguageOptions() }
                 InspectorSection(title: "Save to") { OutputFolderOptions() }
                 InspectorSection(title: "Translator") { OllamaOptions() }
@@ -47,7 +48,6 @@ struct InspectorSection<Content: View>: View {
 private struct BookOptions: View {
     @EnvironmentObject private var model: AppModel
     @Binding var scopeRequest: ScopeEditor.Request?
-    @Binding var exportRequest: ExportSheet.Request?
 
     /// The selected books, or all of them when none is selected.
     private var jobs: [AppModel.Job] {
@@ -69,18 +69,16 @@ private struct BookOptions: View {
         let ids = Set(jobs.map(\.id))
         VStack(alignment: .leading, spacing: Design.s) {
             Text(title).font(.headline).lineLimit(2).truncationMode(.middle)
-            if !jobs.isEmpty {
-                HStack {
-                    Text("Pages")
-                    Spacer()
-                    Menu(scopeLabel) { ScopeMenu(model: model, ids: ids, scopeRequest: $scopeRequest) }
-                        .fixedSize()
-                        .disabled(jobs.contains { $0.status == .running })
-                        .help("Translate every page, a range, or a sample to try the settings")
-                }
-                if jobs.contains(where: { $0.scope.isPartial }) {
-                    Caption("Samples and page ranges are saved in the samples folder, not in the library.")
-                }
+            HStack {
+                Text("Pages")
+                Spacer()
+                Menu(scopeLabel) { ScopeMenu(model: model, ids: ids, scopeRequest: $scopeRequest) }
+                    .fixedSize()
+                    .disabled(jobs.contains { $0.status == .running })
+                    .help("Translate every page, a range, or a sample to try the settings")
+            }
+            if jobs.contains(where: { $0.scope.isPartial }) {
+                Caption("Samples and page ranges are saved in the samples folder, not in the library.")
             }
             if jobs.count == 1, let job = jobs.first { SingleBook(job: job, count: model.jobs.count) }
         }
