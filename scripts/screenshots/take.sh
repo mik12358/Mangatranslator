@@ -112,7 +112,7 @@ shot reply; screencapture -x "$out/reply-screen.png"
 /tmp/window click 110 875; sleep 2; shot external   # Tools > External LLM
 keys 'keystroke "w" using command down'; sleep 1
 /tmp/window click 110 931; sleep 2; place 200 120 820 420; shot saved
-/tmp/window click 975 207; sleep 3   # Open, on its only row
+/tmp/window click 947 205; sleep 3   # Open, on its only row
 keys 'keystroke "w" using command down'; sleep 1; shot saved-open
 /tmp/window click 110 959; sleep 3; shot compare
 keys 'keystroke "w" using command down'; sleep 1

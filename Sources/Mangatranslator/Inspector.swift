@@ -118,7 +118,10 @@ private struct SingleBook: View {
             Button(result.title) { NSWorkspace.shared.activateFileViewerSelecting([result.url]) }
         }
         if count > 1 || again, !model.isRunning, model.ollamaStateIsReady {
-            Button(again ? "Translate Again" : "Translate Only This Book") { model.translate([job.id]) }
+            Button(again ? "Translate Again" : "Translate Only This Book") {
+                model.translate([job.id], replacing: again)
+            }
+            .help(again ? "Replaces the translated file when the new one is complete" : "")
         }
     }
 

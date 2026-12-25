@@ -55,7 +55,7 @@ struct ExportsView: View {
                                 .lineLimit(1)
                         }
                     }
-                    .width(min: 220, ideal: 360)
+                    .width(min: 200, ideal: 270)
                     TableColumn("Exported") { summary in
                         Text(summary.created.formatted(date: .abbreviated, time: .shortened))
                     }

@@ -60,7 +60,7 @@ struct SettingsView: View {
                     ForEach(OutputFormat.allCases) { Text($0.label).tag($0.rawValue) }
                 }
                 Picker("Page size (long side)", selection: $longSide) {
-                    ForEach([1600, 2000, 2400, 3000, 3600], id: \.self) { Text("\($0) px").tag($0) }
+                    ForEach([1600, 2000, 2400, 3000, 3600], id: \.self) { Text(verbatim: "\($0) px").tag($0) }
                 }
                 Slider(value: $jpegQuality, in: 0.6...1, step: 0.05) {
                     Text("JPEG quality \(Int((jpegQuality * 100).rounded()))%")

@@ -14,6 +14,9 @@ for _ in $(seq 60); do [ "$(ls "$library" | grep -c Kenji)" -ge 3 ] && break; sl
 shot light-resumed
 { echo "resumed: $(ls "$library" | grep -c Kenji) of 3 finished"; } >> "$out/smoke.txt"
 /tmp/window click 110 139; sleep 2; shot light-selected            # the first book of the list
+first="$library/Kenji Vol 01 [ITA].cbz"; before=$(stat -f %m "$first")
+/tmp/window click 1327 219; sleep 20                               # Translate Again
+{ echo "translated again: $([ "$before" != "$(stat -f %m "$first")" ] && echo yes || echo NO)"; } >> "$out/smoke.txt"
 /tmp/window click 1480 961; sleep 2; region activity 20,40,1500,940
 osascript -e 'tell application "System Events" to key code 53'; sleep 1
 keys 'keystroke "i" using {command down, option down}'; sleep 1; shot no-options

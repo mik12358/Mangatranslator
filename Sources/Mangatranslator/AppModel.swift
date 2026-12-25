@@ -588,7 +588,9 @@ final class AppModel: ObservableObject {
     // MARK: - Translating
 
     /// Queues the given books (all the waiting ones when nil) and starts.
-    func translate(_ ids: Set<Job.ID>? = nil) {
+    /// Books already translated are skipped, unless `replacing` (or the setting)
+    /// says to write them again.
+    func translate(_ ids: Set<Job.ID>? = nil, replacing: Bool = false) {
         guard !isRunning else { return }
         for index in jobs.indices {
             let job = jobs[index]
@@ -606,7 +608,7 @@ final class AppModel: ObservableObject {
                 jobs[index].task = .translate
             }
         }
-        startRun()
+        startRun(replacing: replacing)
     }
 
     /// Reads the text of the books and writes Markdown files for an external LLM.
@@ -906,13 +908,15 @@ final class AppModel: ObservableObject {
         refreshExports()
     }
 
-    private func startRun() {
+    private func startRun(replacing: Bool = false) {
         guard !isRunning, jobs.contains(where: { $0.status == .queued }) else { return }
         isRunning = true
         followProgress = true
-        let settings = self.settings
+        var settings = self.settings
+        if replacing { settings.overwrite = true }
+        let chosen = settings
         runTask = Task { [weak self] in
-            await self?.run(settings)
+            await self?.run(chosen)
         }
     }
 
@@ -1002,7 +1006,7 @@ final class AppModel: ObservableObject {
                     }
                     log.add(.info, "Exported “\(job.title)”: \(manifest.balloonCount) balloons on \(manifest.pages.count) pages, "
                             + "in " + files.map { "“\($0.lastPathComponent)”" }.joined(separator: ", ")
-                            + ". Give the file to the external LLM, save its reply, then use Import Translation.")
+                            + ". Give the file to the external LLM, save its reply, then use Import Reply.")
                 } catch {
                     if finishCancelled(job, error) { break }
                     setStatus(id, .failed(error.localizedDescription))

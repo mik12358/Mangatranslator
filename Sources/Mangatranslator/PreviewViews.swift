@@ -106,16 +106,23 @@ struct PreviewPane: View {
         }
     }
 
-    @ViewBuilder
     private func corrections(_ book: AppModel.ReviewBook) -> some View {
+        // In a narrow window the hint gives way to the button.
+        ViewThatFits(in: .horizontal) {
+            corrections(book, hint: true)
+            corrections(book, hint: false)
+        }
+    }
+
+    private func corrections(_ book: AppModel.ReviewBook, hint: Bool) -> some View {
         HStack(spacing: Design.xs) {
             if model.isEditing {
                 ProgressView().controlSize(.mini)
                 Text("Lettering the correction…")
             } else if book.editableID == nil {
-                Text("Point at a balloon to read both texts")
+                if hint { Text("Point at a balloon to read both texts") }
             } else {
-                Text("Click a translated balloon to correct it")
+                if hint { Text("Click a translated balloon to correct it") }
                 if book.saved {
                     Label("Saved", systemImage: "bookmark.fill")
                         .help("This book can be opened again after quitting, from Saved Books.")
