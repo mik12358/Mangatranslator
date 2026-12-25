@@ -1,0 +1,20 @@
+correction rewrote the CBZ: yes
+No errors detected in compressed data of /Users/runner/Komga/Manga/Kenji Vol 03 [ITA].cbz.
+samples: Kenji Vol 02 [ITA sample 20% external].cbz
+stopped: 0 of 3 finished, kept pages:        3
+resumed: 3 of 3 finished
+translated again: yes
+exports:        1 Markdown files
+kept awake during a run: 1
+same name, pages in the first book's file: 5
+book on a missing disk still in the list: 1
+after Ollama went away: ['failed', 'idle']
+replies written: 2
+after importing the request itself: 0 books written (0 expected)
+after importing two replies together: 2 books written (2 expected)
+books: Kenji Vol 01 [ITA].cbz
+Kenji Vol 02 [ITA].cbz
+Rotated [ITA].cbz
+No errors detected in compressed data of /Users/runner/Komga/Manga/Kenji Vol 01 [ITA].cbz.
+No errors detected in compressed data of /Users/runner/Komga/Manga/Kenji Vol 02 [ITA].cbz.
+No errors detected in compressed data of /Users/runner/Komga/Manga/Rotated [ITA].cbz.

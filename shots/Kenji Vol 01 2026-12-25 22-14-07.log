@@ -1,0 +1,4 @@
+2026-12-25 22:14:07 [INFO] Started “Kenji Vol 01”: 5 of 5 pages (all pages), English → Italian, model gemma4:12b-it-qat
+2026-12-25 22:14:07 [INFO] Page 1: left 1 sound as it is: “KENJI”.
+2026-12-25 22:14:10 [INFO] Page 2: left 1 sound as it is: “HUF”.
+2026-12-25 22:14:16 [WARN] Stopped “Kenji Vol 01”. 3 pages are kept: translating it again continues from there.

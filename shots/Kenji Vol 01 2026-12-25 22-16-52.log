@@ -1,0 +1,5 @@
+2026-12-25 22:16:52 [INFO] Started “Kenji Vol 01”: 5 of 5 pages (all pages), English → Italian, model gemma4:12b-it-qat
+2026-12-25 22:16:53 [INFO] Page 1: left 1 sound as it is: “KENJI”.
+2026-12-25 22:16:55 [INFO] Page 2: left 1 sound as it is: “HUF”.
+2026-12-25 22:17:03 [ERROR] “Kenji Vol 01” failed: Could not connect to the server.
+2026-12-25 22:17:03 [ERROR] Ollama stopped answering, so the run ends here. The pages done are kept: start Ollama, then translate again to continue.

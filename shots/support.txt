@@ -1,0 +1,22 @@
+Corrections
+Editable
+keep.json
+list.json
+Work
+
+/Users/runner/Library/Application Support/Mangatranslator/Corrections:
+acbd029738f4c54e-it.json
+
+/Users/runner/Library/Application Support/Mangatranslator/Editable:
+9b0d8a84352ef279
+
+/Users/runner/Library/Application Support/Mangatranslator/Editable/9b0d8a84352ef279:
+0001.jpg
+0002.jpg
+0003.jpg
+0004.jpg
+0005.jpg
+book.json
+state.json
+
+/Users/runner/Library/Application Support/Mangatranslator/Work:

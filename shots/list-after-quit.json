@@ -1,0 +1,29 @@
+{
+  "books" : [
+    {
+      "outputPath" : "\/Users\/runner\/Komga\/Manga\/Kenji Vol 01 [ITA].cbz",
+      "path" : "\/Users\/runner\/Manga PDF\/Kenji Vol 01.pdf",
+      "scope" : {
+        "type" : "all"
+      },
+      "state" : "done"
+    },
+    {
+      "outputPath" : "\/Users\/runner\/Komga\/Manga\/Kenji Vol 02 [ITA].cbz",
+      "path" : "\/Users\/runner\/Manga PDF\/Kenji Vol 02.pdf",
+      "scope" : {
+        "type" : "all"
+      },
+      "state" : "done"
+    },
+    {
+      "outputPath" : "\/Users\/runner\/Komga\/Manga\/Kenji Vol 03 [ITA].cbz",
+      "path" : "\/Users\/runner\/Manga PDF\/Kenji Vol 03.pdf",
+      "scope" : {
+        "type" : "all"
+      },
+      "state" : "done"
+    }
+  ],
+  "version" : 1
+}

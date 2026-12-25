@@ -1,0 +1,3 @@
+2026-12-25 22:11:52 [INFO] Started “Rotated”: 2 of 2 pages (all pages), English → Italian, model gemma4:12b-it-qat
+2026-12-25 22:11:55 [INFO] Page 1: left 1 sound as it is: “HUF”.
+2026-12-25 22:11:59 [INFO] Finished “Rotated” in 7 s (3.5 s per page): Rotated [ITA].cbz. 1 sound was left unchanged.
