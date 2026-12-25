@@ -5,6 +5,8 @@ name: Screenshots
 # can be deleted afterwards. Started by hand only.
 on:
   workflow_dispatch:
+  push:
+    branches: [hardening]
 
 permissions:
   contents: write
@@ -12,7 +14,7 @@ permissions:
 jobs:
   screenshots:
     runs-on: xcode-27
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
