@@ -6,9 +6,14 @@ import Foundation
 public struct Corrections: Codable, Equatable, Sendable {
     public var version = 1
     public var lines: [String: String] = [:]
+    /// The text read in each corrected balloon (absent in corrections made
+    /// before 1.2.1). Balloons are numbered in the order they are found: if
+    /// that changes, the text still tells which one was meant.
+    public var sources: [String: String]?
 
-    public init(lines: [String: String] = [:]) {
+    public init(lines: [String: String] = [:], sources: [String: String]? = nil) {
         self.lines = lines
+        self.sources = sources
     }
 
     public var isEmpty: Bool { lines.isEmpty }
@@ -17,15 +22,50 @@ public struct Corrections: Codable, Equatable, Sendable {
         StableHash.fingerprint(lines.keys.sorted().map { "\($0)=\(lines[$0] ?? "")" })
     }
 
-    /// Applies the corrections to one page. Returns the new texts and kinds
-    /// and how many balloons changed.
+    public mutating func set(_ text: String, for id: String, source: String) {
+        lines[id] = text
+        sources = (sources ?? [:]).merging([id: source]) { _, new in new }
+    }
+
+    /// Applies the corrections to one page. Returns the new texts and kinds,
+    /// how many balloons changed, and the corrections of this page that no
+    /// longer match any balloon.
     public func apply(ids: [String], sources: [String], texts: [String], kinds: [BalloonRecord.Kind])
-        -> (texts: [String], kinds: [BalloonRecord.Kind], changed: Int) {
+        -> (texts: [String], kinds: [BalloonRecord.Kind], changed: Int, unmatched: [String]) {
         var texts = texts
         var kinds = kinds
         var changed = 0
-        for index in ids.indices where index < texts.count && index < kinds.count {
+        var unmatched: [String] = []
+        let known = self.sources ?? [:]
+        var taken = Set<Int>()
+        var chosen: [(index: Int, line: String)] = []
+        var moved: [String] = []
+        for index in ids.indices where index < sources.count && index < texts.count && index < kinds.count {
             guard let line = lines[ids[index]] else { continue }
+            if let source = known[ids[index]], !Self.isSimilar(source, sources[index]) {
+                moved.append(ids[index])
+            } else {
+                chosen.append((index, line))
+                taken.insert(index)
+            }
+        }
+        // Corrections beyond the last balloon of the page moved as well.
+        if let page = ids.first?.split(separator: "-").first {
+            moved += lines.keys.filter { $0.hasPrefix(page + "-") && !ids.contains($0) && known[$0] != nil }
+        }
+        for id in moved.sorted() {
+            let matches = ids.indices.filter { index in
+                index < sources.count && index < texts.count && index < kinds.count && !taken.contains(index)
+                    && Self.isSimilar(known[id] ?? "", sources[index])
+            }
+            if matches.count == 1, let line = lines[id] {
+                chosen.append((matches[0], line))
+                taken.insert(matches[0])
+            } else {
+                unmatched.append(id)
+            }
+        }
+        for (index, line) in chosen {
             let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
             if trimmed.isEmpty || trimmed == sources[index] {
                 texts[index] = sources[index]
@@ -36,7 +76,27 @@ public struct Corrections: Codable, Equatable, Sendable {
             }
             changed += 1
         }
-        return (texts, kinds, changed)
+        return (texts, kinds, changed, unmatched)
+    }
+
+    /// The same text, allowing for a few letters read differently.
+    static func isSimilar(_ a: String, _ b: String) -> Bool {
+        let x = Array(KeepList.normalize(a)), y = Array(KeepList.normalize(b))
+        if x == y { return x.isEmpty ? a == b : true }
+        let longest = max(x.count, y.count)
+        // Short texts must be equal: "NO" and "GO" are different balloons.
+        guard longest >= 5, !x.isEmpty, !y.isEmpty else { return false }
+        var row = Array(0...y.count)
+        for i in 1...x.count {
+            var diagonal = row[0]
+            row[0] = i
+            for j in 1...y.count {
+                let above = row[j]
+                row[j] = min(above + 1, row[j - 1] + 1, diagonal + (x[i - 1] == y[j - 1] ? 0 : 1))
+                diagonal = above
+            }
+        }
+        return Double(row[y.count]) <= Double(longest) * 0.25
     }
 }
 

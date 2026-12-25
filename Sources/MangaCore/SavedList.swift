@@ -12,13 +12,27 @@ public struct SavedBook: Codable, Equatable, Sendable {
     /// The translated book (done, skipped) or the export folder (exported).
     public var outputPath: String?
     public var message: String?
+    /// An external translation was being applied when it stopped.
+    public var external: Bool?
 
-    public init(path: String, scope: TranslationScope, state: State, outputPath: String? = nil, message: String? = nil) {
+    public init(path: String, scope: TranslationScope, state: State, outputPath: String? = nil, message: String? = nil,
+                external: Bool? = nil) {
         self.path = path
         self.scope = scope
         self.state = state
         self.outputPath = outputPath
         self.message = message
+        self.external = external
+    }
+}
+
+/// Files on external disks and network shares, mounted under /Volumes.
+public enum Volumes {
+    /// The name of the disk that holds `path`, when it is not connected.
+    public static func missing(for path: String, exists: (String) -> Bool) -> String? {
+        let parts = path.split(separator: "/", maxSplits: 2, omittingEmptySubsequences: true)
+        guard path.hasPrefix("/"), parts.count >= 2, parts[0] == "Volumes" else { return nil }
+        return exists("/Volumes/\(parts[1])") ? nil : String(parts[1])
     }
 }
 

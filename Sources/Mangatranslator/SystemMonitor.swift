@@ -47,6 +47,22 @@ enum ModelPuller {
     }
 }
 
+/// Keeps the Mac from going to sleep, and the app from being slowed down in
+/// the background, during long work. The display can still turn off.
+@MainActor
+final class KeepAwake {
+    private var activity: NSObjectProtocol?
+
+    func set(_ on: Bool, reason: String) {
+        if on, activity == nil {
+            activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: reason)
+        } else if !on, let current = activity {
+            ProcessInfo.processInfo.endActivity(current)
+            activity = nil
+        }
+    }
+}
+
 /// Memory, CPU and GPU readings for the gauges, sampled every couple of seconds.
 @MainActor
 final class SystemMonitor: ObservableObject {
@@ -74,17 +90,20 @@ final class SystemMonitor: ObservableObject {
         gpu = Self.readGPUUtilization()
     }
 
+    /// Asked once: each call to mach_host_self() takes one more reference.
+    private static let host = mach_host_self()
+
     private static func readMemoryUsed() -> UInt64? {
         var stats = vm_statistics64()
         var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64_data_t>.stride / MemoryLayout<integer_t>.stride)
         let result = withUnsafeMutablePointer(to: &stats) { pointer in
             pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count)
+                host_statistics64(host, HOST_VM_INFO64, $0, &count)
             }
         }
         guard result == KERN_SUCCESS else { return nil }
         var pageSize: vm_size_t = 0
-        host_page_size(mach_host_self(), &pageSize)
+        host_page_size(host, &pageSize)
         return SystemStats.memoryUsed(internalPages: UInt64(stats.internal_page_count),
                                       purgeablePages: UInt64(stats.purgeable_count),
                                       wiredPages: UInt64(stats.wire_count),
@@ -96,7 +115,7 @@ final class SystemMonitor: ObservableObject {
         var cpuCount: natural_t = 0
         var info: processor_info_array_t?
         var infoCount: mach_msg_type_number_t = 0
-        guard host_processor_info(mach_host_self(), PROCESSOR_CPU_LOAD_INFO, &cpuCount, &info, &infoCount)
+        guard host_processor_info(host, PROCESSOR_CPU_LOAD_INFO, &cpuCount, &info, &infoCount)
                 == KERN_SUCCESS, let info else { return nil }
         defer {
             vm_deallocate(mach_task_self_, vm_address_t(UInt(bitPattern: info)),

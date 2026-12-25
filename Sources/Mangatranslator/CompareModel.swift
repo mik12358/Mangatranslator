@@ -25,12 +25,16 @@ final class CompareModel: ObservableObject {
     @Published private(set) var resultA: Result?
     @Published private(set) var resultB: Result?
     @Published private(set) var status: String?
-    @Published private(set) var isRunning = false
+    @Published private(set) var isRunning = false {
+        didSet { awake.set(isRunning, reason: "Comparing models") }
+    }
+    private let awake = KeepAwake()
 
     private var document: PDFDocument?
     private var task: Task<Void, Never>?
 
     func choose(_ url: URL) {
+        guard !isRunning else { return }
         guard let document = PDFDocument(url: url) else {
             status = "“\(url.lastPathComponent)” could not be opened as a PDF."
             return
@@ -141,7 +145,11 @@ final class CompareModel: ObservableObject {
                 app.log.add(.info, "\(model): \(String(format: "%.1f", seconds)) s, "
                             + "\(translation.missing) balloons left untranslated, \(translation.sounds) sounds left as they are.")
             } catch {
-                status = Task.isCancelled ? "Stopped." : "\(model) failed: \(error.localizedDescription)"
+                if Task.isCancelled {
+                    status = "Stopped."
+                    return
+                }
+                status = "\(model) failed: \(error.localizedDescription)"
                 app.log.add(.error, "Comparison with \(model) failed: \(error.localizedDescription)")
                 return
             }

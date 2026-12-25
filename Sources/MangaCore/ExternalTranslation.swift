@@ -212,6 +212,19 @@ public enum ExternalTranslation {
         return nil
     }
 
+    /// True when a file is the request written by the app, not a reply: it
+    /// names its languages and its lines still hold the original text.
+    public static func isUntranslatedRequest(_ text: String, lines: [String: String], sources: [String: String]) -> Bool {
+        let named = text.components(separatedBy: .newlines).contains {
+            $0.contains("mangatranslator book=") && $0.contains("target=")
+        }
+        guard named else { return false }
+        let known = lines.filter { sources[$0.key] != nil }
+        guard !known.isEmpty else { return true }
+        let same = known.filter { KeepList.normalize($0.value) == KeepList.normalize(sources[$0.key] ?? "") }.count
+        return Double(same) >= Double(known.count) * 0.8
+    }
+
     /// The "## Notes" section of a reply: characters, forms of address and
     /// chosen terms, kept for the next volumes of the series.
     public static func notes(fromReply text: String) -> String? {

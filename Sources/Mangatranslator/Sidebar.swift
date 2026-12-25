@@ -116,6 +116,7 @@ struct BookSidebar: View {
             Menu("Pages") {
                 ScopeMenu(model: model, ids: ids, scopeRequest: $scopeRequest)
             }
+            .disabled(model.jobs.contains { ids.contains($0.id) && ($0.status == .running || $0.status == .queued) })
             Divider()
             Button("Export for External LLM…") { exportRequest = .init(ids: ids) }
                 .disabled(model.isRunning)

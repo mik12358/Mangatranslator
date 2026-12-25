@@ -60,9 +60,11 @@ struct CompareView: View {
                     Text(compare.pdf?.deletingPathExtension().lastPathComponent ?? "Choose a book")
                 }
                 .frame(maxWidth: 320, alignment: .leading)
+                .disabled(compare.isRunning)
                 if compare.pageCount > 0 {
                     Stepper("Page \(compare.pageNumber) of \(compare.pageCount)",
                             value: $compare.pageNumber, in: 1...compare.pageCount)
+                        .disabled(compare.isRunning)
                         .onChange(of: compare.pageNumber) { _, _ in
                             compare.clearResults()
                             compare.updatePreview()

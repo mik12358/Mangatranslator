@@ -104,6 +104,31 @@ struct WorkFolder {
     func remove() {
         try? FileManager.default.removeItem(at: url)
     }
+
+    /// Deletes the pages of books interrupted more than `days` ago, except
+    /// those in `keeping`. Returns how many books were deleted.
+    static func removeOld(days: Int, keeping: Set<String>) -> Int {
+        let limit = Date().addingTimeInterval(-Double(days) * 24 * 60 * 60)
+        let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+        var removed = 0
+        for folder in folders where !keeping.contains(folder.lastPathComponent) {
+            let state = folder.appendingPathComponent("state.json")
+            let dated = FileManager.default.fileExists(atPath: state.path) ? state : folder
+            guard let values = try? dated.resourceValues(forKeys: [.contentModificationDateKey]),
+                  let date = values.contentModificationDate, date < limit else { continue }
+            if (try? FileManager.default.removeItem(at: folder)) != nil { removed += 1 }
+        }
+        return removed
+    }
+}
+
+/// Finished pages are read as mapped files: the system can drop them from
+/// memory and read them again, so that reviewing hundreds of pages leaves
+/// room for the model. They are only ever replaced or moved, never rewritten.
+enum PageFile {
+    static func read(_ url: URL) -> Data? {
+        try? Data(contentsOf: url, options: .alwaysMapped)
+    }
 }
 
 /// The data kept for each exported book, to apply the external translation.
@@ -359,8 +384,23 @@ enum EditableStore {
         try? FileManager.default.removeItem(at: folder(id))
     }
 
+    /// Puts back a copy set aside by `keep` when the app ended in between.
+    private static func restoreEarlier() {
+        let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+        for copy in folders where copy.lastPathComponent.hasPrefix(".") && copy.pathExtension == "earlier" {
+            let id = String(copy.deletingPathExtension().lastPathComponent.dropFirst())
+            if load(id) == nil {
+                remove(id)
+                try? FileManager.default.moveItem(at: copy, to: folder(id))
+            } else {
+                try? FileManager.default.removeItem(at: copy)
+            }
+        }
+    }
+
     /// Deletes the books the user did not save.
     static func removeUnsaved() {
+        restoreEarlier()
         let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
         for folder in folders where load(folder.lastPathComponent)?.saved != true {
             try? FileManager.default.removeItem(at: folder)

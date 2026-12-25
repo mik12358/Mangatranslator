@@ -18,7 +18,7 @@ final class AppModel: ObservableObject {
 
         var isFinished: Bool {
             switch self {
-            case .done, .skipped, .failed, .cancelled, .exported: return true
+            case .done, .skipped, .exported: return true
             default: return false
             }
         }
@@ -126,6 +126,10 @@ final class AppModel: ObservableObject {
     }
     private var listSave: Task<Void, Never>?
     private var restoring = false
+    /// Books of the last session on disks that are not connected now.
+    private var offline: [SavedBook] = []
+    private let runAwake = KeepAwake()
+    private let pullAwake = KeepAwake()
     @Published var reviewBooks: [ReviewBook] = []
     @Published var reviewBookID: Job.ID?
     @Published var reviewPageIndex = 0
@@ -142,7 +146,9 @@ final class AppModel: ObservableObject {
     }
     @Published var pendingImport: PendingImport?
     @Published var selection = Set<Job.ID>()
-    @Published var isRunning = false
+    @Published var isRunning = false {
+        didSet { runAwake.set(isRunning, reason: "Translating") }
+    }
     @Published var progress: RunProgress?
 
     @Published var ollamaState: OllamaState = .unknown
@@ -153,7 +159,9 @@ final class AppModel: ObservableObject {
     @Published var ollamaAddress = ""
     @Published var installedModels: [String] = []
     @Published var runningModels: [RunningModel] = []
-    @Published var isPulling = false
+    @Published var isPulling = false {
+        didSet { pullAwake.set(isPulling, reason: "Downloading a model") }
+    }
 
     /// The global list of words not to translate.
     @Published var keepList = KeepList() {
@@ -184,6 +192,16 @@ final class AppModel: ObservableObject {
                                                queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.saveList() }
         }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didMountNotification, object: nil,
+                                                          queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.restoreOffline() }
+        }
+        let listed = Set(jobs.map { workFolder(for: $0).url.lastPathComponent })
+        let old = offline.isEmpty ? WorkFolder.removeOld(days: 60, keeping: listed) : 0
+        if old > 0 {
+            log.add(.info, "Deleted the unfinished pages of \(old) book\(old == 1 ? "" : "s") not in the list, "
+                    + "interrupted more than 60 days ago.")
+        }
     }
 
     // MARK: - Saved list
@@ -203,7 +221,7 @@ final class AppModel: ObservableObject {
             case .idle, .queued:
                 return SavedBook(path: job.url.path, scope: job.scope, state: .idle)
             case .running, .cancelled:
-                return SavedBook(path: job.url.path, scope: job.scope, state: .cancelled)
+                return SavedBook(path: job.url.path, scope: job.scope, state: .cancelled, external: job.isApplying ? true : nil)
             case let .done(url):
                 return SavedBook(path: job.url.path, scope: job.scope, state: .done, outputPath: url.path)
             case let .skipped(url):
@@ -211,11 +229,14 @@ final class AppModel: ObservableObject {
             case let .exported(url):
                 return SavedBook(path: job.url.path, scope: job.scope, state: .exported, outputPath: url.path)
             case let .failed(message):
-                return SavedBook(path: job.url.path, scope: job.scope, state: .failed, message: message)
+                return SavedBook(path: job.url.path, scope: job.scope, state: .failed, message: message,
+                                 external: job.isApplying ? true : nil)
             }
         }
+        let listed = Set(books.map(\.path))
+        offline.removeAll { listed.contains($0.path) }
         do {
-            try ListStore.save(SavedList(books: books))
+            try ListStore.save(SavedList(books: books + offline))
         } catch {
             log.add(.warning, "The book list could not be saved: \(error.localizedDescription)")
         }
@@ -230,30 +251,11 @@ final class AppModel: ObservableObject {
             saveList()
         }
         var missing: [String] = []
-        for book in saved.books {
-            let url = URL(fileURLWithPath: book.path)
-            guard FileManager.default.fileExists(atPath: url.path) else {
-                missing.append(url.lastPathComponent)
-                continue
-            }
-            add([url])
-            guard let index = jobs.firstIndex(where: { $0.url.standardizedFileURL == url.standardizedFileURL }) else { continue }
-            jobs[index].scope = book.scope
-            jobs[index].resumablePages = workFolder(for: jobs[index]).donePages()
-            let output = book.outputPath.map { URL(fileURLWithPath: $0) }
-            switch book.state {
-            case .idle:
-                break
-            case .cancelled:
-                jobs[index].status = .cancelled
-            case .done, .skipped:
-                if let output, FileManager.default.fileExists(atPath: output.path) {
-                    jobs[index].status = book.state == .done ? .done(output) : .skipped(output)
-                }
-            case .exported:
-                if jobs[index].hasExport { jobs[index].status = .exported(output ?? AppFolders.defaultExports) }
-            case .failed:
-                jobs[index].status = .failed(book.message ?? "Failed")
+        for book in saved.books where !restore(book) {
+            if Self.missingDisk(book.path) != nil {
+                offline.append(book)
+            } else {
+                missing.append(URL(fileURLWithPath: book.path).lastPathComponent)
             }
         }
         log.add(.info, "Restored \(jobs.count) book\(jobs.count == 1 ? "" : "s") from the last session.")
@@ -261,6 +263,57 @@ final class AppModel: ObservableObject {
             log.add(.warning, "No longer found, removed from the list: "
                     + missing.map { "“\($0)”" }.joined(separator: ", ") + ".")
         }
+        if !offline.isEmpty {
+            let disks = Set(offline.compactMap { Self.missingDisk($0.path) }).sorted().map { "“\($0)”" }
+            log.add(.warning, "\(offline.count) book\(offline.count == 1 ? " is" : "s are") on a disk that is not connected ("
+                    + disks.joined(separator: ", ") + "). They come back to the list when it is.")
+        }
+    }
+
+    /// Puts one saved book back in the list; false when its PDF is not there.
+    private func restore(_ book: SavedBook) -> Bool {
+        let url = URL(fileURLWithPath: book.path)
+        guard FileManager.default.fileExists(atPath: url.path) else { return false }
+        add([url])
+        guard let index = jobs.firstIndex(where: { $0.url.standardizedFileURL == url.standardizedFileURL }) else { return true }
+        jobs[index].scope = book.scope
+        let output = book.outputPath.map { URL(fileURLWithPath: $0) }
+        switch book.state {
+        case .idle:
+            break
+        case .cancelled:
+            jobs[index].status = .cancelled
+        case .done, .skipped:
+            // On a disk not connected now, the translation is taken as still there.
+            if let output, FileManager.default.fileExists(atPath: output.path) || Self.missingDisk(output.path) != nil {
+                jobs[index].status = book.state == .done ? .done(output) : .skipped(output)
+            }
+        case .exported:
+            if jobs[index].hasExport { jobs[index].status = .exported(output ?? AppFolders.defaultExports) }
+        case .failed:
+            jobs[index].status = .failed(book.message ?? "Failed")
+        }
+        if book.external == true, let manifest = ExportStore.load(bookKey: jobs[index].bookKey) {
+            let replies = ExportStore.replies(bookKey: manifest.bookKey)
+            if !replies.isEmpty { jobs[index].task = .apply(manifest, replies) }
+        }
+        jobs[index].resumablePages = workFolder(for: jobs[index]).donePages()
+        return true
+    }
+
+    /// A disk was connected: its books come back.
+    private func restoreOffline() {
+        guard !offline.isEmpty else { return }
+        let waiting = offline
+        offline = waiting.filter { book in
+            !jobs.contains { $0.url.path == book.path } && !restore(book) && Self.missingDisk(book.path) != nil
+        }
+        let back = waiting.count - offline.count
+        if back > 0 { log.add(.info, "\(back) book\(back == 1 ? "" : "s") of the last session came back to the list.") }
+    }
+
+    static func missingDisk(_ path: String) -> String? {
+        Volumes.missing(for: path) { FileManager.default.fileExists(atPath: $0) }
     }
 
     var settings: PipelineSettings { PipelineSettings.current() }
@@ -270,14 +323,23 @@ final class AppModel: ObservableObject {
 
     func add(_ urls: [URL]) {
         var found: [URL] = []
+        var ownTranslations = 0
         for url in urls {
             var isDirectory: ObjCBool = false
             guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else { continue }
             if isDirectory.boolValue {
                 let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil,
                                                                 options: [.skipsHiddenFiles])
+                var inside: [URL] = []
                 while let item = enumerator?.nextObject() as? URL {
-                    if item.pathExtension.lowercased() == "pdf" { found.append(item) }
+                    if item.pathExtension.lowercased() == "pdf" { inside.append(item) }
+                }
+                // PDFs written by the app next to their originals are not books to translate.
+                for (_, items) in Dictionary(grouping: inside, by: { $0.deletingLastPathComponent().path }) {
+                    let names = Set(items.map(\.lastPathComponent))
+                    let books = items.filter { !ComicInfo.isTranslation($0.lastPathComponent, among: names) }
+                    ownTranslations += items.count - books.count
+                    found += books
                 }
             } else if url.pathExtension.lowercased() == "pdf" {
                 found.append(url)
@@ -305,10 +367,18 @@ final class AppModel: ObservableObject {
             job.resumablePages = workFolder(for: job).donePages()
             jobs.append(job)
         }
+        if ownTranslations > 0 {
+            log.add(.info, "Left out \(ownTranslations) PDF\(ownTranslations == 1 ? "" : "s") already translated by the app.")
+        }
         if found.isEmpty { log.add(.warning, "No PDF files found in what was added.") }
     }
 
     func remove(_ ids: Set<Job.ID>) {
+        // Books still waiting in this run leave its estimate too.
+        for job in jobs where ids.contains(job.id) && job.status == .queued {
+            progress?.pagesPlanned -= job.plannedPages
+            progress?.bookCount -= 1
+        }
         jobs.removeAll { ids.contains($0.id) && $0.status != .running }
         selection.subtract(ids)
     }
@@ -319,8 +389,12 @@ final class AppModel: ObservableObject {
     }
 
     func setScope(_ scope: TranslationScope, for ids: Set<Job.ID>) {
-        for index in jobs.indices where ids.contains(jobs[index].id) && jobs[index].status != .running {
+        // A queued book keeps the pages it was queued with: a reply applied to
+        // a sample would otherwise be saved as the whole book.
+        for index in jobs.indices where ids.contains(jobs[index].id)
+            && jobs[index].status != .running && jobs[index].status != .queued {
             jobs[index].scope = scope
+            if jobs[index].isApplying { jobs[index].task = .translate }
             jobs[index].resumablePages = workFolder(for: jobs[index]).donePages()
         }
     }
@@ -336,6 +410,7 @@ final class AppModel: ObservableObject {
         for index in jobs.indices where ids.contains(jobs[index].id) && jobs[index].status != .running {
             workFolder(for: jobs[index]).remove()
             jobs[index].resumablePages = 0
+            if jobs[index].isApplying, jobs[index].status != .queued { jobs[index].task = .translate }
             log.add(.info, "Discarded the pages kept for “\(jobs[index].title)”.")
         }
     }
@@ -366,7 +441,14 @@ final class AppModel: ObservableObject {
 
     /// The periodic check (`polling`) never overwrites a start or stop that
     /// began while it was waiting for an answer.
+    ///
+    /// It runs to the end even when asked by work that was just stopped:
+    /// otherwise the stop would look like Ollama not answering.
     func refreshStatus(polling: Bool = false) async {
+        await Task { await readStatus(polling: polling) }.value
+    }
+
+    private func readStatus(polling: Bool) async {
         let url = settings.ollamaURL
         ollamaAddress = "\(url.host ?? "?"):\(url.port ?? 11434)"
         await checkForDuplicateServers(url)
@@ -438,6 +520,8 @@ final class AppModel: ObservableObject {
         case .remote:
             ollamaMessage = "Ollama at \(settings.ollamaURL.absoluteString) is not responding. "
                 + "It runs on another computer, so the app cannot start it."
+        case .timedOut where Task.isCancelled:
+            ollamaMessage = nil
         case .timedOut:
             ollamaMessage = "Ollama did not start within 15 seconds."
             log.add(.error, "Ollama did not start within 15 seconds.")
@@ -557,9 +641,11 @@ final class AppModel: ObservableObject {
 
     /// Keeps memory bounded: drops whole books, oldest first.
     func trimReviews() {
-        while reviewBooks.reduce(0, { $0 + $1.pages.count }) > Self.reviewPageLimit, reviewBooks.count > 1 {
-            let dropped = reviewBooks.removeFirst()
-            if reviewBookID == dropped.id { reviewBookID = nil }
+        let running = jobs.first { $0.status == .running }?.id
+        while reviewBooks.reduce(0, { $0 + $1.pages.count }) > Self.reviewPageLimit,
+              // Never the book being translated nor the one on screen.
+              let oldest = reviewBooks.dropLast().firstIndex(where: { $0.id != running && $0.id != reviewBookID }) {
+            reviewBooks.remove(at: oldest)
         }
     }
 
@@ -604,8 +690,11 @@ final class AppModel: ObservableObject {
                 }
             }
             if pick {
+                // An external translation that was stopped goes on from its
+                // reply; Start Over or Clear Imported Lines give it up.
+                let continues = job.isApplying && !job.status.isFinished
                 jobs[index].status = .queued
-                jobs[index].task = .translate
+                if !continues { jobs[index].task = .translate }
             }
         }
         startRun(replacing: replacing)
@@ -623,6 +712,13 @@ final class AppModel: ObservableObject {
 
     /// Reads the external LLM's reply (one or more files) and applies it.
     func importTranslation(for id: Job.ID, files: [URL]) {
+        receive(files, for: id)
+        startRun()
+    }
+
+    /// Reads the reply files of one book. When (nearly) everything is there
+    /// the book is queued; otherwise the user is asked what to do.
+    private func receive(_ files: [URL], for id: Job.ID) {
         guard !isRunning, let index = jobs.firstIndex(where: { $0.id == id }) else { return }
         let job = jobs[index]
         guard let manifest = manifest(for: job) else {
@@ -650,6 +746,11 @@ final class AppModel: ObservableObject {
                 }
             }
             let lines = ExternalTranslation.parseReply(text)
+            if ExternalTranslation.isUntranslatedRequest(text, lines: lines, sources: manifest.sourceTexts) {
+                log.add(.error, "“\(file.lastPathComponent)” is the file exported for the external LLM, still in the original "
+                        + "language, not its reply; it was not imported.")
+                continue
+            }
             if lines.isEmpty {
                 log.add(.warning, "“\(file.lastPathComponent)” has no translated lines (each line must start with "
                         + "an ID such as [p012-b03]); skipped.")
@@ -691,7 +792,7 @@ final class AppModel: ObservableObject {
         refreshExports()
 
         if coverage.isNearlyComplete {
-            applyReceived(id)
+            queueReceived(id)
         } else {
             jobs[index].status = .exported(Self.exportFolder(of: manifest))
             pendingImport = PendingImport(jobID: id, title: job.title, coverage: coverage)
@@ -701,6 +802,11 @@ final class AppModel: ObservableObject {
     /// Applies the lines received so far; missing balloons are translated
     /// locally (if enabled) or keep their original text.
     func applyReceived(_ id: Job.ID) {
+        queueReceived(id)
+        startRun()
+    }
+
+    private func queueReceived(_ id: Job.ID) {
         guard !isRunning, let index = jobs.firstIndex(where: { $0.id == id }),
               let manifest = manifest(for: jobs[index]) else { return }
         let replies = ExportStore.replies(bookKey: manifest.bookKey)
@@ -721,7 +827,6 @@ final class AppModel: ObservableObject {
         if let scope = TranslationScope(label: manifest.scopeLabel) { jobs[index].scope = scope }
         jobs[index].status = .queued
         jobs[index].task = .apply(manifest, replies)
-        startRun()
     }
 
     /// Forgets the reply lines received for the books.
@@ -730,6 +835,7 @@ final class AppModel: ObservableObject {
             guard let manifest = manifest(for: jobs[index]) else { continue }
             try? ExportStore.saveReplies([:], bookKey: manifest.bookKey)
             jobs[index].received = nil
+            if jobs[index].isApplying { jobs[index].task = .translate }
             log.add(.info, "Cleared the imported lines of “\(jobs[index].title)”.")
         }
         refreshExports()
@@ -788,21 +894,28 @@ final class AppModel: ObservableObject {
         if manifests.isEmpty && !files.isEmpty {
             log.add(.error, "No book has been exported on this Mac, so there is nothing to import the reply into.")
         }
+        // All the replies first, then one run for all their books.
         for (key, files) in byKey.sorted(by: { $0.key < $1.key }) {
-            importReplies(files, forBookKey: key)
+            receive(files, forBookKey: key)
         }
+        startRun()
         return unmatched
     }
 
     /// Imports reply files into an exported book, adding it back to the list if needed.
     func importReplies(_ files: [URL], forBookKey key: String) {
+        receive(files, forBookKey: key)
+        startRun()
+    }
+
+    private func receive(_ files: [URL], forBookKey key: String) {
         guard let manifest = ExportStore.load(bookKey: key) else { return }
         guard !isRunning else {
             log.add(.warning, "A run is in progress: import the reply for “\(manifest.title)” when it has finished.")
             return
         }
         guard let job = job(for: manifest) else { return }
-        importTranslation(for: job.id, files: files)
+        receive(files, for: job.id)
     }
 
     /// The list entry of an exported book; the book is added back when missing.
@@ -902,6 +1015,7 @@ final class AppModel: ObservableObject {
                 || ExportStore.load(pdfPath: jobs[index].url.standardizedFileURL.path) != nil
             if !jobs[index].hasExport {
                 jobs[index].received = nil
+                if jobs[index].isApplying { jobs[index].task = .translate }
                 if case .exported = jobs[index].status { jobs[index].status = .idle }
             }
         }
@@ -1029,6 +1143,12 @@ final class AppModel: ObservableObject {
                 label = settings.model
             }
             let outputs = bookSettings.outputURLs(for: job.url, scope: job.scope, label: label)
+            if let problem = problem(with: outputs, for: job) {
+                setStatus(id, .failed(problem))
+                progress?.pagesPlanned -= job.plannedPages
+                log.add(.error, "“\(job.title)” was not translated: \(problem)")
+                continue
+            }
             let existing = outputs.filter { FileManager.default.fileExists(atPath: $0.path) }
             if case .translate = job.task, !settings.overwrite, existing.count == outputs.count {
                 setStatus(id, .skipped(outputs[0]))
@@ -1057,12 +1177,40 @@ final class AppModel: ObservableObject {
                 setStatus(id, .failed(error.localizedDescription))
                 log.add(.error, "“\(job.title)” failed: \(error.localizedDescription)")
                 rememberResumable(job)
+                if OllamaClient.isUnreachable(error) {
+                    log.add(.error, "Ollama stopped answering, so the run ends here. The pages done are kept: start Ollama, "
+                            + "then translate again to continue.")
+                    log.endFile()
+                    await refreshStatus()
+                    break
+                }
                 // Pages not done will not be done: take them out of the estimate.
                 if let state = progress { progress?.pagesPlanned -= state.pages - state.bookPagesDone }
             }
             log.endFile()
         }
         runningModels = (try? await client.runningModels()) ?? runningModels
+    }
+
+    /// Why the translation of a book cannot be saved where it should go.
+    private func problem(with outputs: [URL], for job: Job) -> String? {
+        if let disk = outputs.compactMap({ Self.missingDisk($0.path) }).first {
+            return "The disk “\(disk)”, where the translation is saved, is not connected. Connect it, then translate again."
+        }
+        // Two books with the same name and one folder would share a file.
+        let paths = Set(outputs.map { $0.standardizedFileURL.path.lowercased() })
+        let pdf = job.url.standardizedFileURL.path
+        var owners: [(pdf: String, outputs: [String])] = EditableStore.all().map { ($0.pdfPath, $0.outputs) }
+        for other in jobs where other.id != job.id {
+            if case let .done(url) = other.status { owners.append((other.url.standardizedFileURL.path, [url.path])) }
+        }
+        for owner in owners where owner.pdf != pdf {
+            guard let shared = owner.outputs.first(where: { paths.contains(URL(fileURLWithPath: $0).standardizedFileURL.path.lowercased()) }),
+                  FileManager.default.fileExists(atPath: shared), FileManager.default.fileExists(atPath: owner.pdf) else { continue }
+            return "“\((shared as NSString).lastPathComponent)” is already the translation of another book with the same name "
+                + "(\(owner.pdf)). Rename one of the PDFs, or choose another folder."
+        }
+        return nil
     }
 
     var ollamaStateIsReady: Bool {
@@ -1072,7 +1220,7 @@ final class AppModel: ObservableObject {
 
     /// Handles a stop; returns true if the error was one.
     private func finishCancelled(_ job: Job, _ error: Error) -> Bool {
-        let cancelled = error is CancellationError || (error as? URLError)?.code == .cancelled
+        let cancelled = Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled
         guard cancelled else { return false }
         setStatus(job.id, .cancelled)
         rememberResumable(job)
@@ -1111,7 +1259,15 @@ final class AppModel: ObservableObject {
         }
         let parts = ExternalTranslation.parts(pages, every: options.split ? options.splitPages : nil)
         try FileManager.default.createDirectory(at: options.folder, withIntermediateDirectories: true)
-        let base = "\(manifest.title) [\(source.fileCode) to \(target.fileCode)]"
+        var base = "\(manifest.title) [\(source.fileCode) to \(target.fileCode)]"
+        // Another book with the same name keeps its own file.
+        for name in ["\(base).md", "\(base) part 1 of \(parts.count).md"] {
+            guard let text = try? String(contentsOf: options.folder.appendingPathComponent(name), encoding: .utf8),
+                  let key = ExternalTranslation.replyInfo(text)?.bookKey, key != manifest.bookKey,
+                  let other = ExportStore.load(bookKey: key), other.pdfPath != manifest.pdfPath else { continue }
+            base += " \(manifest.bookKey.prefix(6))"
+            break
+        }
         var files: [URL] = []
         for (index, part) in parts.enumerated() {
             let name = parts.count > 1 ? "\(base) part \(index + 1) of \(parts.count).md" : "\(base).md"

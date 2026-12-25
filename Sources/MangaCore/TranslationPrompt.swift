@@ -59,15 +59,41 @@ public enum TranslationPrompt {
         var empty = [String?](repeating: nil, count: count)
         guard count > 0 else { return [] }
         let cleaned = stripThinking(content)
-        guard let start = cleaned.firstIndex(where: { $0 == "{" || $0 == "[" }),
-              let end = cleaned.lastIndex(where: { $0 == "}" || $0 == "]" }),
-              start < end,
-              let data = String(cleaned[start...end]).data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data) else {
-            return empty
+        if let start = cleaned.firstIndex(where: { $0 == "{" || $0 == "[" }),
+           let end = cleaned.lastIndex(where: { $0 == "}" || $0 == "]" }),
+           start < end,
+           let data = String(cleaned[start...end]).data(using: .utf8),
+           let object = try? JSONSerialization.jsonObject(with: data) {
+            fill(&empty, from: object)
+        } else {
+            salvage(&empty, from: cleaned)
         }
-        fill(&empty, from: object)
         return empty
+    }
+
+    /// Takes the complete "number": "text" pairs out of an answer that is not
+    /// valid JSON, for example because it was cut off.
+    private static func salvage(_ out: inout [String?], from text: String) {
+        guard let pattern = try? NSRegularExpression(
+            pattern: #""\s*(\d{1,4})\s*"\s*:\s*"((?:[^"\\]|\\.)*)""#, options: [.dotMatchesLineSeparators]) else { return }
+        let whole = NSRange(text.startIndex..., in: text)
+        for match in pattern.matches(in: text, range: whole) {
+            guard let numberRange = Range(match.range(at: 1), in: text), let number = Int(text[numberRange]),
+                  number >= 1, number <= out.count, out[number - 1] == nil,
+                  let valueRange = Range(match.range(at: 2), in: text) else { continue }
+            let raw = text[valueRange].replacingOccurrences(of: "\n", with: "\\n")
+                .replacingOccurrences(of: "\r", with: "").replacingOccurrences(of: "\t", with: " ")
+            guard let data = "[\"\(raw)\"]".data(using: .utf8),
+                  let value = (try? JSONSerialization.jsonObject(with: data)) as? [String],
+                  let first = value.first else { continue }
+            out[number - 1] = clean(first)
+        }
+    }
+
+    /// The answers of two attempts together: a later one only fills the gaps.
+    public static func merge(_ earlier: [String?], _ later: [String?]) -> [String?] {
+        guard earlier.count == later.count else { return earlier }
+        return zip(earlier, later).map { $0 ?? $1 }
     }
 
     private static func fill(_ out: inout [String?], from object: Any) {
@@ -103,8 +129,12 @@ public enum TranslationPrompt {
     }
 
     static func stripThinking(_ content: String) -> String {
-        guard let open = content.range(of: "<think>"),
-              let close = content.range(of: "</think>", range: open.upperBound..<content.endIndex) else {
+        guard let open = content.range(of: "<think>") else {
+            // Some templates open the block themselves: only its end arrives.
+            guard let close = content.range(of: "</think>") else { return content }
+            return String(content[close.upperBound...])
+        }
+        guard let close = content.range(of: "</think>", range: open.upperBound..<content.endIndex) else {
             return content
         }
         var result = content

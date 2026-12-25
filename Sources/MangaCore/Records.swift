@@ -133,6 +133,11 @@ public struct ExportManifest: Codable, Equatable, Sendable {
         Set(pages.flatMap(\.balloons).filter { $0.kind != .sound }.map(\.id))
     }
 
+    /// The text read in each balloon, by ID.
+    public var sourceTexts: [String: String] {
+        Dictionary(pages.flatMap(\.balloons).map { ($0.id, $0.source) }, uniquingKeysWith: { first, _ in first })
+    }
+
     public var allIDs: Set<String> { Set(pages.flatMap(\.balloons).map(\.id)) }
 
     /// What `ExternalTranslation.matchBook` needs to recognise a reply.

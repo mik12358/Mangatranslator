@@ -225,6 +225,12 @@ extension AppModel.Job {
 }
 
 extension AppModel.Job {
+    /// An external translation is being applied, or was when it stopped.
+    var isApplying: Bool {
+        if case .apply = task { return true }
+        return false
+    }
+
     var isExporting: Bool {
         if case .export = task { return true }
         return false

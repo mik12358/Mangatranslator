@@ -205,10 +205,12 @@ enum PipelineEvent {
 
 enum PipelineError: LocalizedError {
     case noPages
+    case nothingRendered
 
     var errorDescription: String? {
         switch self {
         case .noPages: return "The chosen pages are not in this PDF."
+        case .nothingRendered: return "None of the pages could be rendered, so no file was written."
         }
     }
 }
@@ -259,8 +261,9 @@ final class PageProcessor: @unchecked Sendable {
         if let known = thinkingModels[model] {
             disableThinking = known
         } else {
-            disableThinking = await client.supportsThinking(model: model)
-            thinkingModels[model] = disableThinking
+            let answer = await client.supportsThinking(model: model)
+            disableThinking = answer ?? false
+            thinkingModels[model] = answer
         }
         let prompt = TranslationPrompt.user(blocks: sources, previous: settings.useContext ? context : [],
                                             keep: settings.keepList.keptWords(in: sources))
@@ -272,7 +275,7 @@ final class PageProcessor: @unchecked Sendable {
             let answer = try await ask(model, system: TranslationPrompt.system(from: settings.source, to: settings.target),
                                        user: prompt, disableThinking: disableThinking)
             let parsed = TranslationPrompt.parse(answer, count: sources.count)
-            if parsed.compactMap({ $0 }).count > best.compactMap({ $0 }).count { best = parsed }
+            best = TranslationPrompt.merge(best, parsed)
             if !best.contains(where: { $0 == nil }) { break }
         }
         let missing = best.filter { $0 == nil }.count
@@ -389,6 +392,10 @@ final class TranslationPipeline: @unchecked Sendable {
             replyDigest = StableHash.fingerprint(replies.keys.sorted().map { "\($0)=\(replies[$0] ?? "")" })
         }
         guard !pageNumbers.isEmpty else { throw PipelineError.noPages }
+        // A folder that cannot be created is found now, not after hours of work.
+        for output in outputs {
+            try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
+        }
 
         let corrections = CorrectionStore.load(bookKey: bookKey, target: settings.target.code)
         if !corrections.isEmpty {
@@ -442,7 +449,7 @@ final class TranslationPipeline: @unchecked Sendable {
             let pageStart = Date()
 
             if let record = state.record(for: pageNumber),
-               let jpeg = try? Data(contentsOf: work.file(record.file)) {
+               let jpeg = PageFile.read(work.file(record.file)) {
                 await events(.pageFinished(PageResult(
                     ordinal: ordinal, total: pageNumbers.count, pageNumber: pageNumber, seconds: record.seconds,
                     jpeg: jpeg, thumbnail: ImageEncoding.decode(jpeg).flatMap { ImageEncoding.thumbnail($0, maxSide: 240) },
@@ -460,6 +467,11 @@ final class TranslationPipeline: @unchecked Sendable {
 
             let blocks: [TextBlock]
             if source.isExternal {
+                if let page = manifestPages[pageNumber], abs(page.width - Double(original.width)) > 2
+                    || abs(page.height - Double(original.height)) > 2 {
+                    await events(.log(.warning, "Page \(pageNumber): its size changed since the export, so the text may "
+                                      + "be out of place. Export the book again if it is."))
+                }
                 blocks = manifestPages[pageNumber]?.balloons.map(\.block) ?? []
             } else {
                 await events(.stage(page: ordinal, total: pageNumbers.count, .readingText, detail: "Page \(pageNumber)"))
@@ -497,6 +509,11 @@ final class TranslationPipeline: @unchecked Sendable {
                     let ids = blocks.indices.map { BalloonID.make(page: pageNumber, index: $0 + 1) }
                     let fixed = corrections.apply(ids: ids, sources: blocks.map(\.text), texts: translation.texts,
                                                   kinds: translation.kinds.map(\.record))
+                    if !fixed.unmatched.isEmpty {
+                        await events(.log(.warning, "Page \(pageNumber): \(fixed.unmatched.count) hand "
+                                          + (fixed.unmatched.count == 1 ? "correction no longer matches" : "corrections no longer match")
+                                          + " a balloon and could not be applied."))
+                    }
                     if fixed.changed > 0 {
                         translation = PageProcessor.PageTranslation(
                             texts: fixed.texts, kinds: fixed.kinds.map(BalloonInfo.Kind.init(record:)),
@@ -546,7 +563,7 @@ final class TranslationPipeline: @unchecked Sendable {
 
             await events(.pageFinished(PageResult(
                 ordinal: ordinal, total: pageNumbers.count, pageNumber: pageNumber, seconds: seconds,
-                jpeg: jpeg, thumbnail: ImageEncoding.thumbnail(result, maxSide: 240),
+                jpeg: PageFile.read(work.file(fileName)) ?? jpeg, thumbnail: ImageEncoding.thumbnail(result, maxSide: 240),
                 imageSize: CGSize(width: result.width, height: result.height),
                 balloons: records.map(BalloonInfo.init(record:)), reused: false)))
         }
@@ -554,6 +571,7 @@ final class TranslationPipeline: @unchecked Sendable {
         // Assemble the outputs from the work folder, in page order.
         let done = pageNumbers.compactMap { state.record(for: $0) }
             .filter { FileManager.default.fileExists(atPath: work.file($0.file).path) }
+        guard !done.isEmpty else { throw PipelineError.nothingRendered }
         for output in outputs {
             await events(.stage(page: pageNumbers.count, total: pageNumbers.count, .saving,
                                 detail: "Writing \(output.lastPathComponent)"))
@@ -598,7 +616,9 @@ final class TranslationPipeline: @unchecked Sendable {
         if soundsTotal > 0 { summary += were(soundsTotal, "sound", " left unchanged.") }
         if recoveredTotal > 0 { summary += were(recoveredTotal, "balloon", " translated locally.") }
         if untranslatedTotal > 0 { summary += were(untranslatedTotal, "balloon", " left untranslated.") }
-        await events(.log(.info, summary))
+        let lost = pageNumbers.count - done.count
+        if lost > 0 { summary += " " + (lost == 1 ? "1 page is missing" : "\(lost) pages are missing") + ": it could not be rendered." }
+        await events(.log(lost > 0 ? .warning : .info, summary))
         return kept
     }
 

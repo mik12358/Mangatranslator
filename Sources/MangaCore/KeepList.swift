@@ -80,6 +80,7 @@ public struct KeepList: Codable, Equatable, Sendable {
         // in front of an honorific ("-SAN").
         let words = result.split(separator: " ").map { word -> String in
             var word = String(word)
+            if word.hasPrefix("--") { word = String(word.drop { $0 == "-" }) }
             while word.hasSuffix("-") { word.removeLast() }
             if word.allSatisfy({ $0 == "-" }) { return "" }
             return word

@@ -37,6 +37,17 @@ public enum ComicInfo {
         return "\(base) [\(target.fileCode) \(tag)\(safeModel)].\(fileExtension)"
     }
 
+    /// True for a PDF written by the app ("Volume 01 [ITA].pdf") that sits
+    /// next to its original: adding a folder again must not list it as a book.
+    public static func isTranslation(_ fileName: String, among names: Set<String>) -> Bool {
+        let base = (fileName as NSString).deletingPathExtension
+        let siblings = Set(names.map { ($0 as NSString).deletingPathExtension })
+        return Language.all.contains { language in
+            let suffix = " [\(language.fileCode)]"
+            return base.hasSuffix(suffix) && siblings.contains(String(base.dropLast(suffix.count)))
+        }
+    }
+
     /// "Volume 01.pdf" → "Volume 01 [ITA].cbz"
     public static func outputName(for pdfName: String, target: Language = .italian,
                                   fileExtension: String = "cbz") -> String {

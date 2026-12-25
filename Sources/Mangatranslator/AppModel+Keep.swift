@@ -105,7 +105,7 @@ extension AppModel {
 
     private func classify(_ terms: [KeepTerm], settings: PipelineSettings) async throws -> [KeepTerm] {
         let client = OllamaClient(baseURL: settings.ollamaURL)
-        let disableThinking = await client.supportsThinking(model: settings.model)
+        let disableThinking = await client.supportsThinking(model: settings.model) ?? false
         let system = KeepPrompt.system(from: settings.source, to: settings.target)
         var result: [KeepTerm] = []
         for start in stride(from: 0, to: terms.count, by: 40) {

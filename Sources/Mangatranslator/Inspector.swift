@@ -74,7 +74,7 @@ private struct BookOptions: View {
                 Spacer()
                 Menu(scopeLabel) { ScopeMenu(model: model, ids: ids, scopeRequest: $scopeRequest) }
                     .fixedSize()
-                    .disabled(jobs.contains { $0.status == .running })
+                    .disabled(jobs.contains { $0.status == .running || $0.status == .queued })
                     .help("Translate every page, a range, or a sample to try the settings")
             }
             if jobs.contains(where: { $0.scope.isPartial }) {

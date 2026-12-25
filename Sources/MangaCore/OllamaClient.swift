@@ -63,6 +63,12 @@ public struct OllamaClient: Sendable {
         return (error as? URLError)?.code == .networkConnectionLost
     }
 
+    /// The server cannot be reached at all: going on with other books is useless.
+    public static func isUnreachable(_ error: Error) -> Bool {
+        guard let code = (error as? URLError)?.code else { return false }
+        return [.cannotConnectToHost, .cannotFindHost, .networkConnectionLost, .notConnectedToInternet].contains(code)
+    }
+
     public func version() async throws -> String {
         let json = try await send(path: "api/version", body: nil, timeout: 3)
         guard let dict = json as? [String: Any], let version = dict["version"] as? String else {
@@ -80,12 +86,12 @@ public struct OllamaClient: Sendable {
     }
 
     /// True if the model can "think"; those models get `think: false`
-    /// so that they answer straight away.
-    public func supportsThinking(model: String) async -> Bool {
+    /// so that they answer straight away. Nil when Ollama did not say.
+    public func supportsThinking(model: String) async -> Bool? {
         guard let json = try? await send(path: "api/show", body: ["model": model], timeout: 10),
               let dict = json as? [String: Any],
               let capabilities = dict["capabilities"] as? [String] else {
-            return false
+            return nil
         }
         return capabilities.contains("thinking")
     }
@@ -100,7 +106,8 @@ public struct OllamaClient: Sendable {
                 ["role": "system", "content": system],
                 ["role": "user", "content": user]
             ],
-            "options": ["temperature": 0.3, "num_ctx": 8192]
+            // The limit ends an answer that repeats itself without end.
+            "options": ["temperature": 0.3, "num_ctx": 8192, "num_predict": 4096]
         ]
         if disableThinking { body["think"] = false }
         let json = try await send(path: "api/chat", body: body, timeout: 600)

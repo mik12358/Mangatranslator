@@ -68,10 +68,15 @@ public enum TextBlockGrouper {
             if ra != rb { parent[rb] = ra }
         }
 
+        // In languages with spaces a tall box with a single letter is a short
+        // line ("I"), not a column.
+        let columns = lines.map { line in
+            isVertical(line.rect) && (joiner.isEmpty || line.text.filter(\.isLetter).count > 1)
+        }
         for i in lines.indices {
             for j in lines.indices where j > i {
                 let a = lines[i].rect, b = lines[j].rect
-                switch (isVertical(a), isVertical(b)) {
+                switch (columns[i], columns[j]) {
                 case (false, false):
                     if belongTogether(a, b) { union(i, j) }
                 case (true, true):
@@ -82,11 +87,12 @@ public enum TextBlockGrouper {
             }
         }
 
-        var groups: [Int: [TextLine]] = [:]
-        for i in lines.indices { groups[find(i), default: []].append(lines[i]) }
+        var groups: [Int: [Int]] = [:]
+        for i in lines.indices { groups[find(i), default: []].append(i) }
 
-        let blocks = groups.sorted { $0.key < $1.key }.map(\.value).map { members -> TextBlock in
-            let vertical = isVertical(members[0].rect)
+        let blocks = groups.sorted { $0.key < $1.key }.map(\.value).map { indices -> TextBlock in
+            let vertical = columns[indices[0]]
+            let members = indices.map { lines[$0] }
             let sorted = vertical
                 ? members.sorted { $0.rect.maxX > $1.rect.maxX }
                 : members.sorted { $0.rect.minY < $1.rect.minY }

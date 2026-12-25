@@ -997,3 +997,104 @@ final class NextStepTests: XCTestCase {
         XCTAssertTrue(NextStep.startOllama.isAction)
     }
 }
+
+final class HardeningTests: XCTestCase {
+    func testSingleTallLetterIsNotAColumn() {
+        let lines = [
+            TextLine(text: "I", rect: CGRect(x: 145, y: 100, width: 10, height: 30)),
+            TextLine(text: "HAVE NO REASON", rect: CGRect(x: 50, y: 135, width: 200, height: 30))
+        ]
+        let blocks = TextBlockGrouper.group(lines)
+        XCTAssertEqual(blocks.map(\.text), ["I HAVE NO REASON"])
+        XCTAssertFalse(blocks[0].vertical)
+        // In a language without spaces it can be a column.
+        XCTAssertTrue(TextBlockGrouper.group([lines[0]], joiner: "")[0].vertical)
+    }
+
+    func testAnswerCutOff() {
+        let cut = "{\"1\": \"Ciao, \\\"amico\\\"!\", \"2\": \"Dove vai?\", \"3\": \"Non lo s"
+        XCTAssertEqual(TranslationPrompt.parse(cut, count: 3), ["Ciao, \"amico\"!", "Dove vai?", nil])
+        XCTAssertEqual(TranslationPrompt.parse("{\"1\": \"Due\nrighe\"}", count: 1), ["Due\nrighe"])
+        XCTAssertEqual(TranslationPrompt.parse("no JSON here", count: 2), [nil, nil])
+    }
+
+    func testThinkingWithoutOpeningTag() {
+        XCTAssertEqual(TranslationPrompt.parse("Maybe {\"1\": \"x\"}?</think>{\"1\": \"Ciao\"}", count: 1), ["Ciao"])
+    }
+
+    func testMergeAttempts() {
+        XCTAssertEqual(TranslationPrompt.merge(["a", nil, nil], ["b", "c", nil]), ["a", "c", nil])
+    }
+
+    func testUnreachable() {
+        XCTAssertTrue(OllamaClient.isUnreachable(URLError(.cannotConnectToHost)))
+        XCTAssertFalse(OllamaClient.isUnreachable(URLError(.timedOut)))
+        XCTAssertFalse(OllamaClient.isUnreachable(OllamaError.badResponse))
+    }
+
+    func testOwnTranslationsAreNotBooks() {
+        let names: Set<String> = ["Vol 01.pdf", "Vol 01 [ITA].pdf", "Vol 02 [ITA].pdf"]
+        XCTAssertTrue(ComicInfo.isTranslation("Vol 01 [ITA].pdf", among: names))
+        XCTAssertFalse(ComicInfo.isTranslation("Vol 01.pdf", among: names))
+        XCTAssertFalse(ComicInfo.isTranslation("Vol 02 [ITA].pdf", among: names), "no original: it is a book")
+    }
+
+    func testMissingVolume() {
+        let exists: (String) -> Bool = { $0 == "/Volumes/Komga" }
+        XCTAssertNil(Volumes.missing(for: "/Volumes/Komga/Manga/a.cbz", exists: exists))
+        XCTAssertEqual(Volumes.missing(for: "/Volumes/USB Disk/a.pdf", exists: exists), "USB Disk")
+        XCTAssertNil(Volumes.missing(for: "/Users/me/a.pdf", exists: exists))
+        XCTAssertNil(Volumes.missing(for: "/Volumes", exists: exists))
+    }
+
+    func testSavedBookReadsOlderLists() throws {
+        let old = #"{"path": "/a.pdf", "scope": {"type": "all"}, "state": "cancelled"}"#
+        let book = try JSONDecoder().decode(SavedBook.self, from: Data(old.utf8))
+        XCTAssertNil(book.external)
+    }
+
+    func testCorrectionsFollowTheirBalloon() throws {
+        var corrections = Corrections()
+        corrections.set("Dove vai?", for: "p001-b01", source: "WHERE ARE YOU GOING?")
+        corrections.set("Aspetta!", for: "p001-b03", source: "WAIT FOR ME!")
+        corrections.set("Sparita", for: "p001-b04", source: "THIS ONE IS GONE")
+        let kinds = [BalloonRecord.Kind](repeating: .translated, count: 3)
+        // One balloon more at the top, and one letter read differently.
+        let result = corrections.apply(ids: ["p001-b01", "p001-b02", "p001-b03"],
+                                       sources: ["HEY!", "WHERE ARE YOU G0ING?", "WAIT FOR ME!"],
+                                       texts: ["a", "b", "c"], kinds: kinds)
+        XCTAssertEqual(result.texts, ["a", "Dove vai?", "Aspetta!"])
+        XCTAssertEqual(result.changed, 2)
+        XCTAssertEqual(result.unmatched, ["p001-b04"])
+        // Corrections of other pages are not reported here.
+        XCTAssertEqual(corrections.apply(ids: ["p002-b01"], sources: ["X"], texts: ["x"], kinds: [.translated]).unmatched, [])
+        // Older corrections know only the ID.
+        let old = try JSONDecoder().decode(Corrections.self, from: Data(#"{"version":1,"lines":{"p001-b01":"Ehi"}}"#.utf8))
+        XCTAssertEqual(old.apply(ids: ["p001-b01"], sources: ["HEY!"], texts: ["a"], kinds: [.translated]).texts, ["Ehi"])
+        XCTAssertFalse(Corrections.isSimilar("NO", "GO"))
+    }
+
+    func testRequestIsNotAReply() {
+        let sources = ["p001-b01": "HELLO THERE", "p001-b02": "WAIT!"]
+        let pages = [ExternalTranslation.Page(pageNumber: 1, balloons: [
+            .init(id: "p001-b01", text: "HELLO THERE", maxCharacters: 40), .init(id: "p001-b02", text: "WAIT!")
+        ])]
+        let request = ExternalTranslation.markdown(title: "Vol", bookKey: "abc123", source: .english, target: .italian,
+                                                   pages: pages, glossary: nil)
+        XCTAssertTrue(ExternalTranslation.isUntranslatedRequest(
+            request, lines: ExternalTranslation.parseReply(request), sources: sources))
+        // The same document with the lines translated in place is a reply.
+        let filled = request.replacingOccurrences(of: "HELLO THERE", with: "Ciao")
+            .replacingOccurrences(of: "] WAIT!", with: "] Aspetta!")
+        XCTAssertFalse(ExternalTranslation.isUntranslatedRequest(
+            filled, lines: ExternalTranslation.parseReply(filled), sources: sources))
+        let reply = ExternalTranslation.replyHeader(bookKey: "abc123") + "\n[p001-b01] HELLO THERE\n"
+        XCTAssertFalse(ExternalTranslation.isUntranslatedRequest(
+            reply, lines: ExternalTranslation.parseReply(reply), sources: sources))
+    }
+
+    func testDashesBeforeASound() {
+        XCTAssertEqual(KeepList.normalize("--HUF"), "HUF")
+        XCTAssertEqual(KeepList.normalize("-san"), "-SAN")
+    }
+}

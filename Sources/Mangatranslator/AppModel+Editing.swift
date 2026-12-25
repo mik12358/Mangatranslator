@@ -67,13 +67,18 @@ extension AppModel {
         Task {
             let pages = await Task.detached { () -> [ReviewPage] in
                 book.pages.enumerated().compactMap { offset, record in
-                    guard let jpeg = try? Data(contentsOf: folder.appendingPathComponent(record.file)) else { return nil }
+                    guard let jpeg = PageFile.read(folder.appendingPathComponent(record.file)) else { return nil }
                     return ReviewPage(ordinal: offset + 1, pageNumber: record.pageNumber, jpeg: jpeg,
                                       thumbnail: ImageEncoding.decode(jpeg).flatMap { ImageEncoding.thumbnail($0, maxSide: 240) },
                                       imageSize: CGSize(width: record.width, height: record.height),
                                       balloons: record.balloons.map(BalloonInfo.init(record:)), seconds: record.seconds)
                 }
             }.value
+            // Opened twice in a row: one copy is enough.
+            if let open = reviewBooks.first(where: { $0.editableID == editableID }) {
+                showReview(of: open.id)
+                return
+            }
             var review = ReviewBook(id: UUID(), title: book.title, pdf: URL(fileURLWithPath: book.pdfPath),
                                     scopeLabel: book.scopeLabel, model: book.label, pages: pages)
             review.editableID = editableID
@@ -106,6 +111,7 @@ extension AppModel {
             return
         }
         let balloonID = book.pages[recordIndex].balloons[balloonIndex].id
+        let source = book.pages[recordIndex].balloons[balloonIndex].source
         book.setTranslation(text, balloon: balloonID)
         let page = book.pages[recordIndex]
         let snapshot = book
@@ -117,8 +123,13 @@ extension AppModel {
                 try EditableStore.save(snapshot)
 
                 var corrections = CorrectionStore.load(bookKey: snapshot.bookKey, target: snapshot.targetCode)
-                corrections.lines[balloonID] = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                try? CorrectionStore.save(corrections, bookKey: snapshot.bookKey, target: snapshot.targetCode)
+                corrections.set(text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "", for: balloonID, source: source)
+                do {
+                    try CorrectionStore.save(corrections, bookKey: snapshot.bookKey, target: snapshot.targetCode)
+                } catch {
+                    log.add(.warning, "The correction of \(balloonID) could not be kept for later translations: "
+                            + error.localizedDescription)
+                }
 
                 // The correction is saved by now: show it even if the
                 // files cannot be written.
