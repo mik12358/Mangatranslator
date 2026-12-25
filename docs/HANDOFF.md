@@ -29,7 +29,7 @@ Release **1.1.1** is **hardening**, without new features. Replies are applied wi
 
 Release **1.2.0** is the **new interface** (M15), without changes to the translation. `MainView` holds the window, the main button and the status line; `Sidebar` the books and the Tools; `Inspector` the options; `WelcomeView` the first screen; `Design` the shared spacing, colours, covers and small views; `Sheets` the page and export sheets. `AppModel.coverJob` decides between a book's cover and its translated pages. The app now also checks every ten seconds whether Ollama was started elsewhere. SwiftUI's `.tint` is set only on filled buttons and progress bars: on macOS 27, setting it on a window turns every button's text red.
 
-**Review of 25 December 2026** (on `main`, not released yet; notes ready in `docs/release-notes/v1.2.1.md`): a full reading of the code. What to remember:
+**Review of 25 December 2026** (released in 1.2.1; notes in `docs/release-notes/v1.2.1.md`): a full reading of the code. What to remember:
 
 - `AppModel.refreshStatus` runs in its own task: called from cancelled work, its requests would fail at once and Ollama would look off.
 - `AppModel.problem(with:for:)` refuses an output that belongs to another book of the same name, or on a disk that is not connected.

@@ -264,7 +264,7 @@ Asked by Michele on 25 December 2026, in the style of SELPHY CP1500 Print and as
 
 ## M16 — Review and hardening ✅
 
-Asked by Michele on 25 December 2026: a full reading of the code for bugs and weak points, without changing what the app does. On `main`, to be released as 1.2.1 when Michele asks. See `docs/release-notes/v1.2.1.md`.
+Asked by Michele on 25 December 2026: a full reading of the code for bugs and weak points, without changing what the app does. Released in 1.2.1. See `docs/release-notes/v1.2.1.md`.
 
 ## Later ideas (not scheduled; each needs Michele's approval)
 
